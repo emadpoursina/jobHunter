@@ -1,8 +1,8 @@
 # Application: <!-- ID — Company — Role -->
 
 - **Pipeline row ID:**
-- **Job offer file:** `job-offers/by-country/...`
-- **CV file:** `documents/generated/...`
+- **Job offer file:** `phase2/offers/by-country/...`
+- **CV file:** `phase2/documents/generated/...`
 - **Networking link:** <!-- outreach-log row or "none" -->
 
 ## Timeline

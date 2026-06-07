@@ -8,9 +8,9 @@
 
 ## CV generation workflow
 
-1. Fill or verify [`profile/master-profile.md`](../profile/master-profile.md)
-2. Create offer file from [`job-offers/_offer-template.md`](../job-offers/_offer-template.md)
-3. Run agent: [`docs/agents/cv-generator.md`](../docs/agents/cv-generator.md)
+1. Fill or verify [`../profile/master-profile.md`](../profile/master-profile.md)
+2. Create offer file from [`../offers/_offer-template.md`](../offers/_offer-template.md)
+3. Run agent: [`docs/agents/cv-generator.md`](../../docs/agents/cv-generator.md)
 4. Output saved to `generated/CV_<Company>_<JobTitle>_<Date>.md`
 5. **Human review required** — check Tailoring Report → Risks & Gaps before send
 

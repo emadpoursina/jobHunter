@@ -34,13 +34,13 @@ Each country is scored on 5 factors (1–5 scale):
 
 | Rank | Country | Score | Key advantage |
 |------|---------|-------|---------------|
-| 1 | [Germany](../countries/germany.md) | 23/25 | EU Blue Card; already learning German (A1) |
-| 2 | [Canada](../countries/canada.md) | 22/25 | Express Entry / GTS — PR without employer in some paths |
-| 3 | [Netherlands](../countries/netherlands.md) | 21/25 | 30% tax ruling; fast Kennismigrant processing |
-| 4 | [Ireland](../countries/ireland.md) | 21/25 | Big tech HQs; Critical Skills permit |
-| 5 | [Portugal](../countries/portugal.md) | 20/25 | Tech Visa — easiest EU entry; stepping stone |
+| 1 | [Germany](countries/germany.md) | 23/25 | EU Blue Card; already learning German (A1) |
+| 2 | [Canada](countries/canada.md) | 22/25 | Express Entry / GTS — PR without employer in some paths |
+| 3 | [Netherlands](countries/netherlands.md) | 21/25 | 30% tax ruling; fast Kennismigrant processing |
+| 4 | [Ireland](countries/ireland.md) | 21/25 | Big tech HQs; Critical Skills permit |
+| 5 | [Portugal](countries/portugal.md) | 20/25 | Tech Visa — easiest EU entry; stepping stone |
 
-See each country file under [`countries/`](../countries/) for visa routes, job boards, and sampling status.
+See each country file under [`countries/`](countries/) for visa routes, job boards, and sampling status.
 
 ### Secondary countries (apply but lower priority)
 
@@ -59,10 +59,10 @@ Target: **10 offers × 5 countries = 50 job offers total**
 
 | Country | Status | File |
 |---------|--------|------|
-| Germany | ✅ 10 offers | [`job-offers/by-country/de/research.md`](../job-offers/by-country/de/research.md) |
-| Canada | ✅ 10 offers | [`job-offers/by-country/ca/research.md`](../job-offers/by-country/ca/research.md) |
-| Netherlands | ✅ 10 offers | [`job-offers/by-country/nl/research.md`](../job-offers/by-country/nl/research.md) |
-| Portugal | ✅ 10 offers | [`job-offers/by-country/pt/research.md`](../job-offers/by-country/pt/research.md) |
+| Germany | ✅ 10 offers | [`job-offers/by-country/de/research.md`](job-offers/by-country/de/research.md) |
+| Canada | ✅ 10 offers | [`job-offers/by-country/ca/research.md`](job-offers/by-country/ca/research.md) |
+| Netherlands | ✅ 10 offers | [`job-offers/by-country/nl/research.md`](job-offers/by-country/nl/research.md) |
+| Portugal | ✅ 10 offers | [`job-offers/by-country/pt/research.md`](job-offers/by-country/pt/research.md) |
 | Ireland | ⏳ Pending | — |
 
 ### Target job titles
@@ -79,8 +79,8 @@ Target: **10 offers × 5 countries = 50 job offers total**
 
 **Status:** ✅ Done (40 offers across DE, NL, CA, PT)
 
-Full report: [`skills/gap-report.md`](../skills/gap-report.md)  
-Market frequency: [`skills/requirements-summary.md`](../skills/requirements-summary.md)
+Full report: [`skills/gap-report.md`](skills/gap-report.md)  
+Market frequency: [`skills/requirements-summary.md`](skills/requirements-summary.md)
 
 ### Critical gaps (20+/40 offers)
 
@@ -99,7 +99,7 @@ Market frequency: [`skills/requirements-summary.md`](../skills/requirements-summ
 - [ ] **Step 2** — Research 10 job offers for Ireland
 - [x] **Step 2** — Research 10 job offers for Portugal
 - [x] **Step 3** — Complete skill gap table from collected offers
-- [ ] **Hand off to Phase 3** — Build learning plan from gap list (see [`learning/backlog.md`](../learning/backlog.md))
+- [ ] **Hand off to Phase 3** — Build learning plan from gap list (see [`../phase3/backlog.md`](../phase3/backlog.md))
 
 ---
 

@@ -160,4 +160,4 @@ Every skill should appear in the project — architecture, codebase, infrastruct
 | **Pipeline** | GitHub Actions CI/CD, deploy to AWS |
 | **Architecture** | Microservices, BullMQ, system diagram |
 
-Linked from [`../learning/backlog.md`](../learning/backlog.md) and [`gap-report.md`](gap-report.md).
+Linked from [`backlog.md`](backlog.md) and [`../phase1/skills/gap-report.md`](../phase1/skills/gap-report.md).

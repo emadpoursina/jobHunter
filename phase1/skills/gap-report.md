@@ -1,9 +1,9 @@
 # Skill gap report
 
 **Last updated:** 2026-06-06  
-**Based on:** 40 job offers across Germany, Netherlands, Canada, Portugal + [`skill-map.md`](skill-map.md) self-assessment
+**Based on:** 40 job offers across Germany, Netherlands, Canada, Portugal + [`skill-map.md`](../../phase3/skill-map.md) self-assessment
 
-Phase 1 research: [`docs/phase1-country-research.md`](../docs/phase1-country-research.md)  
+Phase 1 research: [`checklist.md`](../checklist.md)  
 Market frequency: [`requirements-summary.md`](requirements-summary.md)
 
 ---
@@ -89,7 +89,7 @@ Priority 5 — Redis                       (12/40 gap)
 Priority 6 — NestJS                      (8/40 gap)
 ```
 
-See [`../learning/backlog.md`](../learning/backlog.md) for execution waves.
+See [`../../phase3/backlog.md`](../../phase3/backlog.md) for execution waves.
 
 ---
 
@@ -111,6 +111,6 @@ See [`../learning/backlog.md`](../learning/backlog.md) for execution waves.
 
 ## Linked learning items
 
-See [`../learning/backlog.md`](../learning/backlog.md).
+See [`../../phase3/backlog.md`](../../phase3/backlog.md).
 
 After Ireland research (10 more offers), refresh [`requirements-summary.md`](requirements-summary.md) and reprioritize if needed.

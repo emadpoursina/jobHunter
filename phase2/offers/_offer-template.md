@@ -1,7 +1,7 @@
 # Job offer: <!-- Company — Role title -->
 
 > Input file for the [CV generator agent](../docs/agents/cv-generator.md).  
-> Save as: `job-offers/by-country/<code>/offer-<company-slug>-<role-slug>.md`
+> Save as: `phase2/offers/by-country/<code>/offer-<company-slug>-<role-slug>.md`
 
 ## JOB OFFER
 
@@ -66,6 +66,6 @@
 ## Application
 
 - **Applied:** <!-- yes / no -->
-- **Pipeline ID:** <!-- link to applications/pipeline.md row -->
-- **Generated CV:** `documents/generated/CV_...md`
+- **Pipeline ID:** <!-- link to phase2/applications/pipeline.md row -->
+- **Generated CV:** `phase2/documents/generated/CV_...md`
 - **Stage:** <!-- draft / reviewed / sent -->

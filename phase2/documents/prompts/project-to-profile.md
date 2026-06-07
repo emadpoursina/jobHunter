@@ -33,7 +33,7 @@ Hard rules:
 - Unknown fields → "Unknown — verify with owner"
 - Do not upgrade skill levels beyond what the code proves
 
-Save output to documents/generated/ProjectProfile_<ProjectSlug>_<YYYY-MM-DD>.md
+Save output to phase2/documents/generated/ProjectProfile_<ProjectSlug>_<YYYY-MM-DD>.md
 OR paste the full block in chat if this repo is not jobHunter.
 ```
 
@@ -51,7 +51,7 @@ You are merging a project into the jobHunter master profile.
 Follow docs/agents/project-profile-extractor.md — Merge into master profile step.
 
 Inputs:
-1. Master profile: profile/master-profile.md
+1. Master profile: phase2/profile/master-profile.md
 2. Project extraction output:
 [PASTE Project Profile Block + Skill evidence summary]
 
@@ -87,14 +87,14 @@ Do not commit — user reviews first.
 - [ ] No duplicate project entries
 - [ ] URLs and Status are accurate
 
-Sync skills separately if needed: `[skills/skill-map.md](../../skills/skill-map.md)`
+Sync skills separately if needed: [`../../phase3/skill-map.md`](../../phase3/skill-map.md)
 
 ---
 
 ## Output naming (Step 1, optional save in jobHunter)
 
 ```
-documents/generated/ProjectProfile_<ProjectSlug>_<YYYY-MM-DD>.md
+phase2/documents/generated/ProjectProfile_<ProjectSlug>_<YYYY-MM-DD>.md
 ```
 
 Examples:

@@ -1,10 +1,10 @@
 # Learning backlog
 
-Prioritized from [`../skills/skill-map.md`](../skills/skill-map.md). Primary vehicle: **one flagship project** that covers all layers (see skill map).
+Prioritized from [`skill-map.md`](skill-map.md). Primary vehicle: **one flagship project** that covers all layers (see skill map).
 
 **Status:** `todo` | `doing` | `done` | `dropped`
 
-When `done`, add evidence to [`../profile/master-profile.md`](../profile/master-profile.md) and [`../skills/gap-report.md`](../skills/gap-report.md).
+When `done`, add evidence to [`../phase2/profile/master-profile.md`](../phase2/profile/master-profile.md) and [`../phase1/skills/gap-report.md`](../phase1/skills/gap-report.md).
 
 ---
 
@@ -85,7 +85,7 @@ When `done`, add evidence to [`../profile/master-profile.md`](../profile/master-
 
 ## From Phase 1 / Phase 2
 
-Market-validated from 40 offers (DE, NL, CA, PT) — see [`../skills/gap-report.md`](../skills/gap-report.md):
+Market-validated from 40 offers (DE, NL, CA, PT) — see [`../phase1/skills/gap-report.md`](../phase1/skills/gap-report.md):
 
 | Priority | Skill / topic | Source | Action | Status | Evidence link |
 |----------|---------------|--------|--------|--------|---------------|

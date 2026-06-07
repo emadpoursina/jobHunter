@@ -1,6 +1,6 @@
 # Flagship project
 
-One portfolio system that closes the gaps in [`../skills/skill-map.md`](../skills/skill-map.md) by building, not course-hopping.
+One portfolio system that closes the gaps in [`skill-map.md`](skill-map.md) by building, not course-hopping.
 
 ## Status
 

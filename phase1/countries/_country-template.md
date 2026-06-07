@@ -13,4 +13,4 @@
 ## Sampling status
 
 - Offers collected: <!-- 0 / 10–15 target -->
-- Folder: `job-offers/by-country/<country-code>/`
+- Folder: `../job-offers/by-country/<country-code>/`

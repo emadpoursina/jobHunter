@@ -4,7 +4,7 @@ Tailored CVs and tailoring reports from the [CV generator agent](../../docs/agen
 
 **Naming:** `CV_<CompanySlug>_<JobTitleSlug>_<YYYY-MM-DD>.md`
 
-**Stages:** `draft` (AI output) → `reviewed` (human approved) → linked in `applications/pipeline.md` when sent.
+**Stages:** `draft` (AI output) → `reviewed` (human approved) → linked in `../applications/pipeline.md` when sent.
 
 Do not send a CV until the human review checklist in the tailoring report is complete.
 

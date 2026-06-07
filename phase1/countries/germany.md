@@ -7,8 +7,10 @@
 - **Sponsorship common?:** Yes — 5/10 sampled offers explicitly offer relocation/visa support
 - **Known blockers:** Munich cost of living; some employers expect B1+ German outside Berlin
 - **Primary job boards / sources:**
-  - LinkedIn, Xing.de, StepStone.de, Indeed.de
-  - Relocate.me, Arbeitnow, GitHub visa-sponsored jobs list
+  - LinkedIn Jobs (advanced filters: location, date posted, relocation/visa keywords)
+  - Relocate.me, VanHack, Techme Abroad
+  - BerlinStartupJobs (or regional hubs: Munich Startup Jobs, Hamburg Startup Jobs)
+  - Xing.de, StepStone.de, Indeed.de, Arbeitnow, GitHub visa-sponsored jobs list
 - **Notes:** PR possible in 21 months with EU Blue Card. Berlin, Munich, Hamburg — strong Node/React demand. Visa sponsorship typically means employer contract enabling Blue Card application (not US-style petition).
 
 ## Sampling status
