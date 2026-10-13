@@ -1,4 +1,4 @@
-# Phase 2 — Applications
+# Phase 2 — Applications (Mode: Operate = default — `phase2/` + job-collector, applications out; identity lives here)
 
 **Goal:** One consistent identity; every application customized, reviewed, and tracked.
 

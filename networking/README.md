@@ -1,4 +1,4 @@
-# Phase 0 — Networking
+# Phase 0 — Networking (Mode: Access — `networking/`, warm intros / referrals)
 
 Warm paths and referrals alongside cold applications.
 

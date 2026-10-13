@@ -1,4 +1,4 @@
-# Metrics
+# Metrics (Mode: Scoreboard — `metrics/`, conversion by country; counts from job-collector `application_stage`)
 
 Update [`by-country.md`](by-country.md) weekly. Use results to adjust priority countries and CV strategy.
 

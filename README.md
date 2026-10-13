@@ -12,9 +12,37 @@ Personal workflow for finding, qualifying, and applying to **backend / full-stac
 
 ---
 
+## Operating model — five session modes
+
+One session = one primary mode. Default mode = **Operate** (applications out). Folder names stay as they are; modes describe how you spend a session.
+
+| Mode | Folder (unchanged) | Job |
+|------|--------------------|-----|
+| **Foundation** | `phase1/` | Market + visa + gaps |
+| **Operate** (default) | `phase2/` + job-collector | Applications out |
+| **Improve** | `phase3/` | Close gaps + evidence |
+| **Access** | `networking/` | Warm intros / referrals |
+| **Scoreboard** | `metrics/` | Conversion by country |
+
+**Sources of truth (use these paths consistently):**
+
+- Who you are: `phase2/profile/master-profile.md`
+- Market vs you: `phase1/skills/gap-report.md`
+- Funnel stage: job-collector `application_stage` on jobs (SQLite). Not `phase2/applications/pipeline.md` (legacy / unused).
+- What to learn next: `phase3/backlog.md`
+
+**Hard rules:**
+
+1. 100% human review of CV, cover letter, and follow-up before send. No exceptions.
+2. Never modify offer files after they are submitted. Log learning in `phase2/applications/feedback.md`.
+3. Apply while gaps remain (do not wait for all skill gaps to close).
+4. One primary mode per session. Default = Operate.
+
+---
+
 ## Project architecture overview
 
-Four phases form a loop. **Phase 2 and Phase 3 run in parallel** — do not wait until all skill gaps are closed before applying.
+Modes map onto the existing folders below. **Phase 2 and Phase 3 run in parallel** — do not wait until all skill gaps are closed before applying.
 
 ```mermaid
 flowchart LR
@@ -48,7 +76,7 @@ flowchart LR
   L --> F
 ```
 
-### Phase 0 — Networking & referrals
+### Phase 0 — Networking & referrals (Mode: Access)
 
 **Goal:** Access hidden market and warm introductions alongside cold applications.
 
@@ -64,7 +92,7 @@ flowchart LR
 
 ---
 
-### Phase 1 — Research & skill gap analysis
+### Phase 1 — Research & skill gap analysis (Mode: Foundation)
 
 **Goal:** Understand demand, visa feasibility, and skill expectations before scaling applications.
 
@@ -90,7 +118,7 @@ flowchart LR
 
 ---
 
-### Phase 2 — Profile, tailored applications & pipeline
+### Phase 2 — Profile, tailored applications & pipeline (Mode: Operate + identity)
 
 **Goal:** One consistent identity; every application customized and reviewed.
 
@@ -110,7 +138,7 @@ flowchart LR
 
 ---
 
-### Phase 3 — Close skill gaps (parallel with Phase 2)
+### Phase 3 — Close skill gaps (Mode: Improve — parallel with Operate)
 
 **Goal:** Reduce gaps from Phase 1 and real signals from Phase 2 while applications continue.
 
@@ -127,7 +155,7 @@ flowchart LR
 
 ---
 
-### Cross-cutting: metrics
+### Cross-cutting: metrics (Mode: Scoreboard)
 
 Track per **priority country** and overall:
 

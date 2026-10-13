@@ -1,4 +1,4 @@
-# Phase 1 — Skill gap analysis
+# Phase 1 — Skill gap analysis (Mode: Foundation — `phase1/`, market + visa + gaps)
 
 **Goal:** Understand market demand, visa feasibility, and skill expectations before scaling applications.
 

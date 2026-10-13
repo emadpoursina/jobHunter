@@ -2,6 +2,13 @@
 
 Decision log for jobHunter. Update when rules change.
 
+## Operating model (locked)
+
+- Five session modes (folders unchanged): Foundation (`phase1/` — market + visa + gaps), Operate = default (`phase2/` + job-collector — applications out), Improve (`phase3/` — close gaps + evidence), Access (`networking/` — warm intros / referrals), Scoreboard (`metrics/` — conversion by country).
+- One primary mode per session. Default = Operate.
+- Sources of truth: who you are → `phase2/profile/master-profile.md`; market vs you → `phase1/skills/gap-report.md`; funnel stage → job-collector `application_stage` on jobs (SQLite), not `phase2/applications/pipeline.md` (legacy / unused); what to learn next → `phase3/backlog.md`.
+- Hard rules: 100% human review of CV, cover letter, and follow-up before send (no exceptions); never modify offer files after submit — log learning in `phase2/applications/feedback.md`; apply while gaps remain.
+
 ## Role & migration
 
 - **Candidate:** Emad Poursina — full-stack JavaScript, 7+ years.

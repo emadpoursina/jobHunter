@@ -1,5 +1,7 @@
 # jobHunter — Project Context for Hermes Agent
 
+> Operating model: five session modes — Foundation (`phase1/`), Operate = default (`phase2/` + job-collector), Improve (`phase3/`), Access (`networking/`), Scoreboard (`metrics/`). One primary mode per session. See README.md "Operating model" section.
+
 ## What This Project Is
 
 A structured workflow for finding, qualifying, and applying to **backend / full-stack JavaScript** roles with **migration via employer visa sponsorship**. The repo is organized into phases that run in parallel, with agent-driven automation at key steps.
@@ -11,9 +13,9 @@ A structured workflow for finding, qualifying, and applying to **backend / full-
 
 ---
 
-## The Four-Phase Loop
+## Folder Map — Foundation (`phase1/`) / Operate (`phase2/`) / Improve (`phase3/`) / Access (`networking/`) / Scoreboard (`metrics/`)
 
-All phases run in parallel once Phase 1 baseline is complete. Phase 2 and Phase 3 especially overlap.
+One primary mode per session (default Operate); folders keep historical names. Foundation baseline first, then Operate and Improve overlap.
 
 ### Phase 0 — Networking & Referrals
 - **Goal:** Hidden market access, warm introductions

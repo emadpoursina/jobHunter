@@ -1,4 +1,4 @@
-# Phase 1 — Research & Skill Gap
+# Phase 1 — Research & Skill Gap (Mode: Foundation — `phase1/`, market + visa + gaps)
 
 When working in this folder, follow the spec at:
 - `docs/agents/job-offer-research.md`

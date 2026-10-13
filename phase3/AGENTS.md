@@ -1,4 +1,4 @@
-# Phase 3 — Close Skill Gaps
+# Phase 3 — Close Skill Gaps (Mode: Improve — `phase3/`, close gaps + evidence)
 
 When working in this folder, follow the spec at:
 - `docs/agents/project-profile-extractor.md`

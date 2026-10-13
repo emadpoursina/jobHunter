@@ -1,4 +1,4 @@
-# Phase 3 — Learning
+# Phase 3 — Learning (Mode: Improve — `phase3/`, close gaps + evidence)
 
 | File | Purpose |
 |------|---------|

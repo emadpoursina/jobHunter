@@ -1,4 +1,4 @@
-# Phase 2 — Profile & Applications
+# Phase 2 — Profile & Applications (Mode: Operate = default — `phase2/` + job-collector, applications out; identity lives here)
 
 When working in this folder, follow the spec at:
 - `docs/agents/cv-generator.md`
