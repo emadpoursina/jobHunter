@@ -88,6 +88,7 @@ export default function Settings() {
   const [testResult, setTestResult] = useState(null);
   const [collectorDefs, setCollectorDefs] = useState([]);
   const [alert, setAlert] = useState(null);
+  const [backup, setBackup] = useState(null);
 
   const [form, setForm] = useState({
     llmProvider: 'openai',
@@ -116,7 +117,7 @@ export default function Settings() {
 
     async function load() {
       try {
-        const [{ settings }, { collectors }] = await Promise.all([
+        const [{ settings, backup: backupInfo }, { collectors }] = await Promise.all([
           api.getSettings(),
           api.getCollectors(),
         ]);
@@ -131,6 +132,7 @@ export default function Settings() {
         }
 
         setCollectorDefs(collectors);
+        setBackup(backupInfo ?? null);
         setForm(formFromSettings(settings, mergedCollectors));
       } catch (err) {
         if (!cancelled) showAlert(err.message);
@@ -401,6 +403,33 @@ export default function Settings() {
             </div>
           </>
         )}
+      </div>
+
+      <div className="card">
+        <div className="card-title">Daily backup</div>
+        {!backup?.lastAttemptAt ? (
+          <p className="hint">No backup attempt recorded yet.</p>
+        ) : (
+          <>
+            <p className="detail-row">
+              <strong>Last attempt:</strong> {backup.lastAttemptAt}
+            </p>
+            <p className="detail-row">
+              <strong>Result:</strong>{' '}
+              {backup.ok === true ? 'Success' : backup.ok === false ? 'Failed' : 'Unknown'}
+            </p>
+            {backup.commit && (
+              <p className="detail-row">
+                <strong>Commit:</strong> <code className="file-path">{backup.commit}</code>
+              </p>
+            )}
+            {backup.error && <p className="detail-row">{backup.error}</p>}
+          </>
+        )}
+        <p className="hint">
+          Runs while the tracker process is up: hourly check, at most one commit per local day.
+          Live SQLite files are never committed.
+        </p>
       </div>
 
       <div className="card">

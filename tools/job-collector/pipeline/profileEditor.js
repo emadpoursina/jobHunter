@@ -1,7 +1,7 @@
 import { callLlm, requireLlmText, resolveTaskLlm } from '../server/llm.js';
 import {
+  assertProfileDocument,
   getProfileDocument,
-  parseProfileText,
   saveProfileMarkdown,
 } from './profile.js';
 import { loadAgentPrompt } from './agentSkills.js';
@@ -109,7 +109,7 @@ export async function previewProfileUpdate({ prompt, baseRevision, llmCall = cal
   });
 
   const proposal = sanitizeProfileProposal(requireLlmText(raw, 'Profile update LLM'));
-  parseProfileText(proposal);
+  assertProfileDocument(proposal, doc.markdown);
 
   return { proposal, baseRevision: doc.revision };
 }

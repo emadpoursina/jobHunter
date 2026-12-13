@@ -480,6 +480,12 @@ select:focus {
   border: 1px solid var(--green-border);
 }
 
+.alert-warn {
+  background: var(--amber-bg);
+  color: var(--amber);
+  border: 1px solid var(--amber-border);
+}
+
 .hint {
   font-size: 12px;
   color: var(--text3);
@@ -1356,4 +1362,221 @@ select:focus {
   .btn-view {
     align-self: flex-start;
   }
+}
+
+/* Phase 2 tracker additions */
+.stage-closed { background: #e5e7eb; color: #374151; }
+
+.job-card-due {
+  border-left: 4px solid #b45309;
+}
+
+.due-mark {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid #b45309;
+  border-radius: 999px;
+  color: #92400e;
+  background: #fef3c7;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.job-card-tracker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 16px;
+  margin: 10px 0 0;
+}
+
+.job-card-tracker div { min-width: 0; }
+
+.job-card-tracker dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+}
+
+.job-card-tracker dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-end;
+  padding-bottom: 6px;
+  font-size: 13px;
+}
+
+.tracker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 12px;
+}
+
+.tracker-wide { margin-bottom: 12px; }
+
+.tracker-form textarea,
+.tracker-form input[type='text'],
+.tracker-form input[type='date'],
+.tracker-form select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.field-error {
+  margin: 4px 0 0;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+.document-list,
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.document-list a { word-break: break-all; }
+
+/* Only files the tracker can serve are links; the rest are listed as text. */
+.document-open {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: #1d4ed8;
+  text-align: left;
+  cursor: pointer;
+  word-break: break-all;
+  text-decoration: underline;
+}
+
+.document-open:disabled {
+  color: #6b7280;
+  cursor: progress;
+  text-decoration: none;
+}
+
+.document-locked {
+  word-break: break-all;
+  color: #374151;
+}
+
+.document-locked-note {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.document-error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: break-word;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.document-error-dismiss {
+  font-size: 13px;
+  padding: 2px 8px;
+}
+
+.history-row {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.history-meta { font-size: 13px; }
+
+.follow-up-proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+}
+
+.follow-up-proposal-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.follow-up-proposal input[type='date'] {
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.history-values {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: #4b5563;
+  word-break: break-all;
+}
+
+.import-preview-card { overflow: hidden; }
+
+.import-dir-field { min-width: 320px; flex: 1; }
+
+.import-counts { font-size: 13px; color: #374151; }
+
+.import-table-wrap { overflow-x: auto; margin: 10px 0 16px; }
+
+.import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.import-table th,
+.import-table td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.import-table input[type='text'],
+.import-table input[type='date'],
+.import-table select {
+  max-width: 160px;
+}
+
+.import-flag {
+  display: block;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.import-note {
+  display: block;
+  margin-top: 4px;
+  color: #6b7280;
 }

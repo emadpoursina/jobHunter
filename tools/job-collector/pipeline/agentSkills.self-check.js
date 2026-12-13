@@ -23,9 +23,12 @@ async function main() {
   const previousRepoRoot = process.env.REPO_ROOT;
   const previousAgentsDir = process.env.AGENTS_DIR;
   const previousProfilePath = process.env.PROFILE_PATH;
+  const previousDataDir = process.env.JOBHUNTER_DATA_DIR;
   const agentsDir = join(tempRoot, 'custom-agents');
 
   process.env.REPO_ROOT = tempRoot;
+  // The master profile resolves under the private data home.
+  process.env.JOBHUNTER_DATA_DIR = tempRoot;
   process.env.AGENTS_DIR = 'custom-agents';
   process.env.PROFILE_PATH = 'phase2/profile/master-profile.md';
 
@@ -147,6 +150,8 @@ Pipeline skill body.
     else process.env.AGENTS_DIR = previousAgentsDir;
     if (previousProfilePath === undefined) delete process.env.PROFILE_PATH;
     else process.env.PROFILE_PATH = previousProfilePath;
+    if (previousDataDir === undefined) delete process.env.JOBHUNTER_DATA_DIR;
+    else process.env.JOBHUNTER_DATA_DIR = previousDataDir;
     await rm(tempRoot, { recursive: true, force: true });
   }
 

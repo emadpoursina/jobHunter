@@ -7,10 +7,12 @@ import CvViewer from './pages/CvViewer.jsx';
 import CoverLetterViewer from './pages/CoverLetterViewer.jsx';
 import ProfileEditor from './pages/ProfileEditor.jsx';
 import Settings from './pages/Settings.jsx';
+import ImportPreview from './pages/ImportPreview.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/jobs', label: 'Jobs' },
+  { to: '/import', label: 'Import' },
   { to: '/profile', label: 'Profile' },
   { to: '/settings', label: 'Settings' },
 ];
@@ -57,6 +59,7 @@ export default function App() {
             <Route path="/jobs/:id" element={<JobDetail />} />
             <Route path="/jobs/:id/cv" element={<CvViewer />} />
             <Route path="/jobs/:id/cover-letter" element={<CoverLetterViewer />} />
+            <Route path="/import" element={<ImportPreview />} />
             <Route path="/profile" element={<ProfileEditor onDirtyChange={setProfileDirty} />} />
             <Route path="/settings" element={<Settings />} />
           </Routes>

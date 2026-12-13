@@ -8,9 +8,11 @@ import { join, resolve } from 'path';
 
 const ROOT = resolve(import.meta.dir, '..');
 const DRY_RUN = process.argv.includes('--dry-run');
+// The master profile is private data; the parse/cache check reads it from there.
+const DATA_DIR = process.env.JOBHUNTER_DATA_DIR ?? resolve(ROOT, '../../../jobHunter-data');
 
 const AUTOMATED = [
-  { name: 'profile parse/cache', cmd: ['bun', 'run', 'pipeline/profile.self-check.js'], env: { REPO_ROOT: resolve(ROOT, '../..') } },
+  { name: 'profile parse/cache', cmd: ['bun', 'run', 'pipeline/profile.self-check.js'], env: { JOBHUNTER_DATA_DIR: DATA_DIR } },
   { name: 'profile API helpers', cmd: ['bun', 'run', 'pipeline/profileApi.self-check.js'] },
   { name: 'profile AI preview/apply', cmd: ['bun', 'run', 'pipeline/profileAiUpdate.self-check.js'] },
   { name: 'profile diff helper', cmd: ['bun', 'run', 'frontend/src/profileDiff.self-check.js'] },

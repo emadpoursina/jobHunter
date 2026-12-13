@@ -1,25 +1,29 @@
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { resolveDataDir } from './data-dir.js';
+import { validateApplicationFields } from './validate-application.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PACKAGE_ROOT = path.resolve(__dirname, '..');
-const DB_PATH = path.join(PACKAGE_ROOT, 'data', 'jobs.db');
+export { APPLICATION_STAGES } from './application-constants.js';
 
 const JSON_COLUMNS = ['required_skills', 'nice_to_have', 'responsibilities'];
 
-/** Application funnel stages (separate from collector/CV `status`). */
-export const APPLICATION_STAGES = [
-  'not_started',
-  'draft',
-  'reviewed',
-  'sent',
-  'screening',
-  'interview',
-  'offer',
-  'rejected',
-  'withdrawn',
+// Tracker columns that may be written through validation.
+const TRACKER_COLUMNS = [
+  'application_stage',
+  'close_reason',
+  'fit',
+  'fit_note',
+  'channel',
+  'contact',
+  'next_action',
+  'follow_up_date',
+  'deadline',
+  'received_date',
+  'sent_date',
+  'sent_date_approximate',
+  'repost_of_job_id',
+  'folder',
 ];
 
 const JOB_SUMMARY_COLUMNS = [
@@ -32,6 +36,16 @@ const JOB_SUMMARY_COLUMNS = [
   'match_score',
   'status',
   'application_stage',
+  'close_reason',
+  'fit',
+  'channel',
+  'follow_up_date',
+  'sent_date',
+  'sent_date_approximate',
+  'deadline',
+  'next_action',
+  'repost_of_job_id',
+  'folder',
   'visa_sponsorship',
   'applied_at',
   'created_at',
@@ -73,11 +87,34 @@ const DEFAULT_SETTINGS = {
   },
 };
 
-mkdirSync(path.dirname(DB_PATH), { recursive: true });
+let sqlite = null;
+let databasePath = null;
 
-const sqlite = new Database(DB_PATH, { create: true });
-sqlite.run('PRAGMA journal_mode = WAL');
-sqlite.run('PRAGMA foreign_keys = ON');
+/** Open the private-data SQLite file lazily, after JOBHUNTER_DATA_DIR is validated. */
+function getDb() {
+  if (sqlite) return sqlite;
+
+  const dataDir = resolveDataDir();
+  databasePath = path.join(dataDir, 'db', 'jobs.db');
+  mkdirSync(path.dirname(databasePath), { recursive: true });
+
+  sqlite = new Database(databasePath, { create: true });
+  sqlite.run('PRAGMA journal_mode = WAL');
+  sqlite.run('PRAGMA foreign_keys = ON');
+  migrateOn(sqlite);
+
+  return sqlite;
+}
+
+// Validate the data dir and open/migrate the DB before routes start.
+export function initDatabase() {
+  getDb();
+  return databasePath;
+}
+
+export function getDatabasePath() {
+  return databasePath;
+}
 
 // Convert snake_case object keys to camelCase for API responses
 export function toCamel(obj) {
@@ -92,7 +129,11 @@ export function toCamel(obj) {
 
 // Create tables, trigger, and default settings on startup
 export function migrate() {
-  sqlite.exec(`
+  migrateOn(getDb());
+}
+
+function migrateOn(database) {
+  database.exec(`
     CREATE TABLE IF NOT EXISTS jobs (
       id              INTEGER PRIMARY KEY AUTOINCREMENT,
       source          TEXT    NOT NULL,
@@ -144,17 +185,59 @@ export function migrate() {
     WHERE source_url IS NOT NULL AND source_url != '';
   `);
 
-  addColumnIfMissing('jobs', 'applied_at', 'TEXT');
-  addColumnIfMissing('jobs', 'applied_url', 'TEXT');
-  addColumnIfMissing('jobs', 'apply_url', 'TEXT');
-  addColumnIfMissing('jobs', 'cover_letter_md_path', 'TEXT');
-  addColumnIfMissing(
+  addColumnIfMissingOn(database, 'jobs', 'applied_at', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'applied_url', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'apply_url', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'cover_letter_md_path', 'TEXT');
+  addColumnIfMissingOn(
+    database,
     'jobs',
     'application_stage',
     "TEXT NOT NULL DEFAULT 'not_started'",
   );
 
-  migrateApplicationStages();
+  // Appendix A tracker columns (nullable for existing collector rows).
+  addColumnIfMissingOn(database, 'jobs', 'close_reason', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'fit', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'fit_note', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'channel', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'contact', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'next_action', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'follow_up_date', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'deadline', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'received_date', 'TEXT');
+  addColumnIfMissingOn(database, 'jobs', 'sent_date', 'TEXT');
+  addColumnIfMissingOn(
+    database,
+    'jobs',
+    'sent_date_approximate',
+    'INTEGER NOT NULL DEFAULT 0',
+  );
+  addColumnIfMissingOn(database, 'jobs', 'repost_of_job_id', 'INTEGER');
+  addColumnIfMissingOn(database, 'jobs', 'folder', 'TEXT');
+
+  database.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_folder_unique
+    ON jobs(folder)
+    WHERE folder IS NOT NULL AND folder != '';
+
+    CREATE TABLE IF NOT EXISTS application_changes (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      job_id      INTEGER NOT NULL,
+      actor       TEXT NOT NULL,
+      action      TEXT NOT NULL,
+      reason      TEXT,
+      old_values  TEXT NOT NULL DEFAULT '{}',
+      new_values  TEXT NOT NULL DEFAULT '{}',
+      undo_of_id  INTEGER,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_application_changes_job
+    ON application_changes(job_id, id);
+  `);
+
+  migrateApplicationStagesOn(database);
   seedDefaultSettings();
 }
 
@@ -164,6 +247,10 @@ export function migrate() {
  * Safe to re-run: only rows still on status=applied|rejected are rewritten.
  */
 export function migrateApplicationStages() {
+  migrateApplicationStagesOn(getDb());
+}
+
+function migrateApplicationStagesOn(database) {
   const pipelineStatusSql = `
     CASE
       WHEN cv_md_path IS NOT NULL AND cv_md_path != '' THEN 'cv_generated'
@@ -171,14 +258,14 @@ export function migrateApplicationStages() {
       ELSE 'raw'
     END`;
 
-  sqlite.run(`
+  database.run(`
     UPDATE jobs
     SET application_stage = 'sent',
         status = ${pipelineStatusSql}
     WHERE status = 'applied'
   `);
 
-  sqlite.run(`
+  database.run(`
     UPDATE jobs
     SET application_stage = 'rejected',
         status = ${pipelineStatusSql}
@@ -187,14 +274,23 @@ export function migrateApplicationStages() {
 }
 
 // Add a column to a table if it does not already exist (SQLite has no ADD COLUMN IF NOT EXISTS)
-function addColumnIfMissing(table, column, type) {
-  const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all();
+function addColumnIfMissingOn(database, table, column, type) {
+  const cols = database.prepare(`PRAGMA table_info(${table})`).all();
   if (!cols.some((c) => c.name === column)) {
-    sqlite.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    database.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
 }
 
-// Return jobs matching optional status, source, country, and application_stage filters
+// Local calendar date as YYYY-MM-DD (due checks are human-local, not UTC).
+export function localToday(now = new Date()) {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+// Return jobs matching the Jobs list filters
+// (status, source, country, application_stage, fit, channel, missing follow-up, sort)
 export function getJobs(filters = {}) {
   const conditions = [];
   const params = [];
@@ -215,20 +311,48 @@ export function getJobs(filters = {}) {
     conditions.push('application_stage = ?');
     params.push(filters.application_stage ?? filters.applicationStage);
   }
+  if (filters.fit) {
+    conditions.push('fit = ?');
+    params.push(filters.fit);
+  }
+  if (filters.channel) {
+    conditions.push('channel = ?');
+    params.push(filters.channel);
+  }
+  if (filters.missing_follow_up ?? filters.missingFollowUp) {
+    conditions.push("(follow_up_date IS NULL OR follow_up_date = '')");
+  }
+
+  const sort = filters.sort ?? 'created';
+  let orderBy = 'created_at DESC';
+  if (sort === 'follow_up_date') {
+    orderBy =
+      "CASE WHEN follow_up_date IS NULL OR follow_up_date = '' THEN 1 ELSE 0 END, follow_up_date ASC, id ASC";
+  } else if (sort === 'sent_date') {
+    orderBy =
+      "CASE WHEN sent_date IS NULL OR sent_date = '' THEN 1 ELSE 0 END, sent_date ASC, id ASC";
+  }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  const rows = sqlite
+  const rows = getDb()
     .prepare(
-      `SELECT ${JOB_SUMMARY_COLUMNS.join(', ')} FROM jobs ${where} ORDER BY created_at DESC`,
+      `SELECT ${JOB_SUMMARY_COLUMNS.join(', ')} FROM jobs ${where} ORDER BY ${orderBy}`,
     )
     .all(...params);
 
-  return rows.map((row) => toCamel(row));
+  const today = localToday();
+  return rows.map((row) => {
+    const job = toCamel(row);
+    const stage = job.applicationStage;
+    const closedLike = stage === 'closed' || stage === 'rejected' || stage === 'withdrawn';
+    job.due = Boolean(job.followUpDate) && job.followUpDate <= today && !closedLike;
+    return job;
+  });
 }
 
 // Return one job with all fields, or null when missing
 export function getJobById(id) {
-  const row = sqlite.prepare('SELECT * FROM jobs WHERE id = ?').get(id);
+  const row = getDb().prepare('SELECT * FROM jobs WHERE id = ?').get(id);
   return row ? parseJobRow(row) : null;
 }
 
@@ -242,9 +366,20 @@ export function insertJob(jobData) {
   }
 
   const row = normalizeJobInput(jobData);
+  const trackerInput = pickTrackerColumns(row);
+  const validated = validateApplicationFields(trackerInput, {
+    existing: null,
+    jobExists: (id) => Boolean(getJobById(id)),
+    folderExists: folderLinkedToOther,
+  });
+  Object.assign(row, validated);
+  if (!Object.prototype.hasOwnProperty.call(row, 'application_stage')) {
+    row.application_stage = 'not_started';
+  }
+
   const columns = Object.keys(row);
   const placeholders = columns.map(() => '?').join(', ');
-  const stmt = sqlite.prepare(
+  const stmt = getDb().prepare(
     `INSERT INTO jobs (${columns.join(', ')}) VALUES (${placeholders})`,
   );
 
@@ -262,12 +397,12 @@ export function insertJob(jobData) {
 
 // Delete a job by id; returns true when a row was removed
 export function deleteJob(id) {
-  const result = sqlite.prepare('DELETE FROM jobs WHERE id = ?').run(id);
+  const result = getDb().prepare('DELETE FROM jobs WHERE id = ?').run(id);
   return result.changes > 0;
 }
 
 // Partially update a job by id.
-// Throws Error with code VALIDATION_ERROR when application_stage is invalid.
+// Throws Error with code VALIDATION_ERROR when tracker fields are invalid.
 export function updateJob(id, fields) {
   const existing = getJobById(id);
   if (!existing) return null;
@@ -284,28 +419,30 @@ export function updateJob(id, fields) {
   }
 
   const row = normalizeJobInput(normalized);
+  const trackerInput = pickTrackerColumns(row);
+  const validated = validateApplicationFields(trackerInput, {
+    existing,
+    jobExists: (candidate) => Boolean(getJobById(candidate)),
+    folderExists: folderLinkedToOther,
+  });
+  Object.assign(row, validated);
+
   const columns = Object.keys(row);
 
   if (columns.length === 0) return existing;
 
-  if (Object.prototype.hasOwnProperty.call(row, 'application_stage')) {
-    const stage = row.application_stage;
-    if (!APPLICATION_STAGES.includes(stage)) {
-      const err = new Error(
-        `Invalid application_stage "${stage}". Allowed: ${APPLICATION_STAGES.join(', ')}`,
-      );
-      err.code = 'VALIDATION_ERROR';
-      throw err;
-    }
-  }
-
   const assignments = columns.map((col) => `${col} = ?`).join(', ');
-  sqlite
+  getDb()
     .prepare(`UPDATE jobs SET ${assignments} WHERE id = ?`)
     .run(...columns.map((col) => row[col]), id);
 
-  // sent ⇒ stamp applied_at once (first-wins); also covers legacy status=applied mapping
-  if (row.application_stage === 'sent') {
+  // Keep applied_at as a legacy convenience; sent_date is the tracker field.
+  // Stamp only on a real transition into `sent`, so re-saving an already-sent
+  // application does not fabricate an applied timestamp.
+  const becameSent =
+    row.application_stage === 'sent' &&
+    existing.applicationStage !== 'sent';
+  if (becameSent) {
     stampAppliedAt(id);
   }
 
@@ -314,7 +451,7 @@ export function updateJob(id, fields) {
 
 // Mark a job as applied: application_stage=sent, stamp applied_at (first wins)
 export function markApplied(id, { appliedUrl = null } = {}) {
-  const row = sqlite
+  const row = getDb()
     .prepare('SELECT applied_at, apply_url, cv_md_path, title FROM jobs WHERE id = ?')
     .get(id);
   if (!row) return null;
@@ -323,7 +460,7 @@ export function markApplied(id, { appliedUrl = null } = {}) {
 
   if (row.applied_at) {
     // Keep funnel stage in sync even when the timestamp was already recorded
-    sqlite
+    getDb()
       .prepare(
         `UPDATE jobs
          SET application_stage = 'sent',
@@ -338,7 +475,7 @@ export function markApplied(id, { appliedUrl = null } = {}) {
   }
 
   const url = appliedUrl || row.apply_url || null;
-  sqlite
+  getDb()
     .prepare(
       `UPDATE jobs
        SET application_stage = 'sent',
@@ -370,7 +507,7 @@ function inferPipelineStatusRow(row) {
 
 // Stamp applied_at / applied_url once when a job becomes applied
 function stampAppliedAt(id) {
-  sqlite
+  getDb()
     .prepare(
       `UPDATE jobs
        SET applied_at = datetime('now'),
@@ -385,11 +522,21 @@ function stampAppliedAt(id) {
 export function jobExistsByUrl(sourceUrl) {
   if (!sourceUrl) return false;
 
-  const row = sqlite
+  const row = getDb()
     .prepare('SELECT 1 AS found FROM jobs WHERE source_url = ? LIMIT 1')
     .get(sourceUrl);
 
   return Boolean(row);
+}
+
+// True when another application already uses this folder (T049).
+function folderLinkedToOther(folder, excludeId = null) {
+  if (!folder) return false;
+  const row = getDb()
+    .prepare('SELECT id FROM jobs WHERE folder = ? LIMIT 1')
+    .get(folder);
+  if (!row) return false;
+  return excludeId === null || Number(row.id) !== Number(excludeId);
 }
 
 // Insert a collection run and return the new id
@@ -402,7 +549,7 @@ export function insertRun(runData) {
   const error = runData.error ?? null;
   const finishedAt = runData.finished_at ?? runData.finishedAt ?? null;
 
-  const result = sqlite
+  const result = getDb()
     .prepare(
       `INSERT INTO runs (source, config, status, jobs_found, jobs_new, error, finished_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -422,7 +569,7 @@ export function updateRun(id, fields) {
   }
 
   const assignments = columns.map((col) => `${col} = ?`).join(', ');
-  sqlite
+  getDb()
     .prepare(`UPDATE runs SET ${assignments} WHERE id = ?`)
     .run(...columns.map((col) => row[col]), id);
 
@@ -431,13 +578,13 @@ export function updateRun(id, fields) {
 
 // Return one collection run by id, or null when missing
 export function getRunById(id) {
-  const row = sqlite.prepare('SELECT * FROM runs WHERE id = ?').get(id);
+  const row = getDb().prepare('SELECT * FROM runs WHERE id = ?').get(id);
   return row ? parseRunRow(row) : null;
 }
 
 // Return the most recent collection runs
 export function getRecentRuns(limit = 20) {
-  const rows = sqlite
+  const rows = getDb()
     .prepare('SELECT * FROM runs ORDER BY started_at DESC LIMIT ?')
     .all(limit);
 
@@ -446,7 +593,7 @@ export function getRecentRuns(limit = 20) {
 
 // Mark runs left in 'running' after a crash/restart so the UI unsticks
 export function failOrphanedRuns() {
-  const result = sqlite
+  const result = getDb()
     .prepare(
       `UPDATE runs
        SET status = 'error',
@@ -467,7 +614,7 @@ export function failOrphanedRuns() {
 
 // Read one setting value, parsed from JSON
 export function getSetting(key) {
-  const row = sqlite.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key);
   if (!row) return null;
 
   try {
@@ -479,7 +626,7 @@ export function getSetting(key) {
 
 // Persist one setting value as JSON
 export function setSetting(key, value) {
-  sqlite
+  getDb()
     .prepare(
       `INSERT INTO settings (key, value) VALUES (?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -489,7 +636,7 @@ export function setSetting(key, value) {
 
 // Return all settings as a plain object
 export function getAllSettings() {
-  const rows = sqlite.prepare('SELECT key, value FROM settings').all();
+  const rows = getDb().prepare('SELECT key, value FROM settings').all();
   const settings = {};
 
   for (const row of rows) {
@@ -503,9 +650,216 @@ export function getAllSettings() {
   return settings;
 }
 
-// Close the SQLite connection
+// Close the SQLite connection (no-op when it was never opened)
 export function close() {
-  sqlite.close();
+  if (sqlite) {
+    sqlite.close();
+    sqlite = null;
+    databasePath = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// History primitives (used by server/history.js and the export writer)
+// ---------------------------------------------------------------------------
+
+function parseChangeRow(row) {
+  if (!row) return null;
+  const change = toCamel(row);
+  for (const field of ['oldValues', 'newValues']) {
+    if (typeof change[field] === 'string') {
+      try {
+        change[field] = JSON.parse(change[field]);
+      } catch {
+        change[field] = {};
+      }
+    }
+  }
+  return change;
+}
+export function insertChangeRow(change) {
+  const result = getDb()
+    .prepare(
+      `INSERT INTO application_changes
+         (job_id, actor, action, reason, old_values, new_values, undo_of_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      change.job_id,
+      change.actor,
+      change.action,
+      change.reason ?? null,
+      JSON.stringify(change.old_values ?? {}),
+      JSON.stringify(change.new_values ?? {}),
+      change.undo_of_id ?? null,
+      change.created_at ?? new Date().toISOString(),
+    );
+  return Number(result.lastInsertRowid);
+}
+
+export function getChangeById(id, jobId = null) {
+  const row = jobId === null
+    ? getDb().prepare('SELECT * FROM application_changes WHERE id = ?').get(id)
+    : getDb()
+        .prepare('SELECT * FROM application_changes WHERE id = ? AND job_id = ?')
+        .get(id, jobId);
+  return parseChangeRow(row);
+}
+
+export function getChangesForJob(jobId) {
+  const rows = getDb()
+    .prepare('SELECT * FROM application_changes WHERE job_id = ? ORDER BY id ASC')
+    .all(jobId);
+  return rows.map(parseChangeRow);
+}
+
+// Delete rows that were never undone and whose job row is still gone.
+export function getUndoableDeleteChanges(limit = 10) {
+  const rows = getDb()
+    .prepare(
+      `SELECT c.* FROM application_changes c
+        WHERE c.action = 'delete'
+          AND NOT EXISTS (
+            SELECT 1 FROM application_changes u WHERE u.undo_of_id = c.id
+          )
+          AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id = c.job_id)
+        ORDER BY c.id DESC
+        LIMIT ?`,
+    )
+    .all(limit);
+  return rows.map(parseChangeRow);
+}
+
+export function getLaterChanges(jobId, afterId) {
+  const rows = getDb()
+    .prepare(
+      'SELECT * FROM application_changes WHERE job_id = ? AND id > ? ORDER BY id ASC',
+    )
+    .all(jobId, afterId);
+  return rows.map(parseChangeRow);
+}
+
+export function getAllChanges() {
+  const rows = getDb()
+    .prepare('SELECT * FROM application_changes ORDER BY id ASC')
+    .all();
+  return rows.map(parseChangeRow);
+}
+
+export function getAllJobRows() {
+  return getDb().prepare('SELECT * FROM jobs ORDER BY id ASC').all();
+}
+
+// Run a function in one SQLite transaction.
+export function transaction(fn) {
+  return getDb().transaction(fn)();
+}
+
+// Insert a row verbatim (snake_case keys), preserving id/timestamps when present.
+export function insertJobRowRaw(row) {
+  const columns = Object.keys(row);
+  const placeholders = columns.map(() => '?').join(', ');
+  const result = getDb()
+    .prepare(`INSERT INTO jobs (${columns.join(', ')}) VALUES (${placeholders})`)
+    .run(...columns.map((col) => row[col]));
+  return Number(result.lastInsertRowid);
+}
+
+// All columns of the jobs table, for restoring snapshots safely.
+export function getJobColumns() {
+  return getDb()
+    .prepare('PRAGMA table_info(jobs)')
+    .all()
+    .map((col) => col.name);
+}
+
+export function getChangeColumns() {
+  return getDb()
+    .prepare('PRAGMA table_info(application_changes)')
+    .all()
+    .map((col) => col.name);
+}
+
+// Insert a change row verbatim (restore path), preserving id when present.
+export function insertChangeRowRaw(row) {
+  const columns = Object.keys(row);
+  const placeholders = columns.map(() => '?').join(', ');
+  const result = getDb()
+    .prepare(
+      `INSERT INTO application_changes (${columns.join(', ')}) VALUES (${placeholders})`,
+    )
+    .run(...columns.map((col) => row[col]));
+  return Number(result.lastInsertRowid);
+}
+
+export function countRows(table) {
+  if (table !== 'jobs' && table !== 'application_changes') {
+    throw new Error(`Unsupported table: ${table}`);
+  }
+  return getDb().prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+}
+
+/**
+ * Undo one import confirm inside a single transaction: drop the job rows the
+ * confirm inserted together with their `create` history rows (T066).
+ *
+ * Called when the insert transaction already committed but the success
+ * bookkeeping failed, so a retry cannot duplicate the applications and the 500
+ * reports a state that is actually restored. Throws ROLLBACK_FAILED (and keeps
+ * the rows) when the delete did not take, so the route can report cleanup
+ * failures instead of claiming `rolledBack`.
+ */
+export function deleteImportedRows(jobIds) {
+  const ids = [...new Set((jobIds ?? []).map((id) => Number(id)))].filter(
+    (id) => Number.isInteger(id) && id > 0,
+  );
+  if (ids.length === 0) return { jobs: 0, changes: 0 };
+
+  const placeholders = ids.map(() => '?').join(', ');
+  return transaction(() => {
+    const changes = getDb()
+      .prepare(
+        `DELETE FROM application_changes
+          WHERE action = 'create' AND job_id IN (${placeholders})`,
+      )
+      .run(...ids).changes;
+    const jobs = getDb()
+      .prepare(`DELETE FROM jobs WHERE id IN (${placeholders})`)
+      .run(...ids).changes;
+
+    const leftover = getDb()
+      .prepare(`SELECT COUNT(*) AS n FROM jobs WHERE id IN (${placeholders})`)
+      .get(...ids).n;
+    if (leftover > 0) {
+      const err = new Error(
+        `Import rollback left ${leftover} job row(s) in place`,
+      );
+      err.code = 'ROLLBACK_FAILED';
+      throw err;
+    }
+
+    return { jobs, changes };
+  });
+}
+
+// Allocate a unique folder relative to JOBHUNTER_DATA_DIR for UI-created rows.
+export function allocateFolder(id, company, title) {
+  const slug = [company, title]
+    .filter(Boolean)
+    .join('-')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60) || 'application';
+  let candidate = `applications/${id}-${slug}`;
+  let suffix = 2;
+  while (
+    getDb().prepare('SELECT 1 AS found FROM jobs WHERE folder = ?').get(candidate)
+  ) {
+    candidate = `applications/${id}-${slug}-${suffix}`;
+    suffix += 1;
+  }
+  return candidate;
 }
 
 export const db = {
@@ -527,14 +881,21 @@ export const db = {
   close,
 };
 
-migrate();
-
 function snakeToCamel(str) {
   return str.replace(/_([a-z])/g, (_, char) => char.toUpperCase());
 }
 
 function camelToSnake(str) {
   return str.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`);
+}
+
+// Keep only the Appendix A tracker subset for validation.
+function pickTrackerColumns(row) {
+  const picked = {};
+  for (const col of TRACKER_COLUMNS) {
+    if (Object.prototype.hasOwnProperty.call(row, col)) picked[col] = row[col];
+  }
+  return picked;
 }
 
 function seedDefaultSettings() {
@@ -544,7 +905,7 @@ function seedDefaultSettings() {
       setSetting('llm_provider', 'openai');
     }
     for (const key of ['ollama_base_url', 'ollama_model', 'anthropic_api_key']) {
-      sqlite.prepare('DELETE FROM settings WHERE key = ?').run(key);
+      getDb().prepare('DELETE FROM settings WHERE key = ?').run(key);
     }
     const tasks = getSetting('llm_tasks');
     if (tasks && typeof tasks === 'object') {

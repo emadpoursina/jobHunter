@@ -6,13 +6,18 @@
 // Skips gracefully (exit 0) on missing fixtures or LLM/PDF/profile issues.
 // No test framework.
 import { spawn } from 'child_process';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
 import { resolve } from 'path';
 import { Database } from 'bun:sqlite';
-import { insertJob, deleteJob } from '../db.js';
+
+const DATA_DIR = mkdtempSync(resolve(tmpdir(), 'jobhunter-apply-route-check-'));
+const { insertJob, deleteJob, close } = await import('../db.js');
 
 const REPO_ROOT = resolve(process.env.REPO_ROOT ?? '../..');
 const PACKAGE_DIR = resolve(import.meta.dir, '../..');
-const DB_PATH = resolve(PACKAGE_DIR, 'data/jobs.db');
+process.env.JOBHUNTER_DATA_DIR = DATA_DIR;
+const DB_PATH = resolve(DATA_DIR, 'db/jobs.db');
 const PORT = Number(process.env.PORT) || 3099;
 const HEALTH_TIMEOUT_MS = 15000;
 const ROUTE_TIMEOUT_MS = 30000;
@@ -52,6 +57,7 @@ async function waitForHealth() {
 }
 
 function findJobWithCvAndApplyUrl() {
+  if (!existsSync(DB_PATH)) return null;
   const db = new Database(DB_PATH, { readonly: true });
   const row = db
     .prepare(
@@ -72,7 +78,7 @@ async function main() {
 
   const server = spawn('bun', ['run', 'server/index.js'], {
     cwd: PACKAGE_DIR,
-    env: { ...process.env, PORT: String(PORT), REPO_ROOT },
+    env: { ...process.env, PORT: String(PORT), REPO_ROOT, JOBHUNTER_DATA_DIR: DATA_DIR },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stdout.on('data', (d) => process.stdout.write(`  [server] ${d}`));
@@ -165,6 +171,9 @@ async function main() {
     server.kill('SIGTERM');
     await sleep(500);
   }
+
+  close();
+  rmSync(DATA_DIR, { recursive: true, force: true });
 
   if (failures === 0) {
     console.log('OK');

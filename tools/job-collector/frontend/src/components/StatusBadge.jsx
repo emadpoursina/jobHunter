@@ -17,6 +17,7 @@ export const APPLICATION_STAGE_CONFIG = {
   offer: { label: 'Offer', className: 'stage-offer' },
   rejected: { label: 'Rejected', className: 'stage-rejected' },
   withdrawn: { label: 'Withdrawn', className: 'stage-withdrawn' },
+  closed: { label: 'Closed', className: 'stage-closed' },
 };
 
 export const APPLICATION_STAGE_OPTIONS = Object.entries(APPLICATION_STAGE_CONFIG).map(

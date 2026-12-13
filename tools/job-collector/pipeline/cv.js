@@ -1,11 +1,10 @@
 import { callLlm, resolveTaskLlm } from '../server/llm.js';
 import { loadAgentPrompt } from './agentSkills.js';
-import { readRepoFile } from './repoFiles.js';
+import { PROFILE_PATH, readProfileFile } from './profile.js';
 
 const CV_MAX_TOKENS = 2000;
 
 const AGENTS_DIR = process.env.AGENTS_DIR ?? 'docs/agents';
-const PROFILE_PATH = process.env.PROFILE_PATH ?? 'phase2/profile/master-profile.md';
 
 const DEFAULT_CV_PROMPT = `Write a truthful, natural-sounding, ATS-friendly CV in Markdown.
 - Use only facts and experience explicitly verified by the candidate profile
@@ -47,7 +46,7 @@ function formatList(value) {
 
 // Build the user message with candidate profile and target job details
 async function buildUserMessage(job) {
-  const profile = await readRepoFile(PROFILE_PATH);
+  const profile = await readProfileFile(PROFILE_PATH);
 
   if (!profile) {
     const err = new Error(

@@ -1,6 +1,6 @@
 // Self-check for profile API routes (HTTP smoke, mocked LLM)
 // Run: cd tools/job-collector && bun run server/routes/profile.self-check.js
-// Uses temp REPO_ROOT + PROFILE_AI_MOCK=1 — no live LLM or real profile data.
+// Uses temp REPO_ROOT + temp JOBHUNTER_DATA_DIR + PROFILE_AI_MOCK=1 — no live LLM or real profile data.
 import { spawn } from 'child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -65,7 +65,11 @@ async function main() {
 
   const tempRoot = await mkdtemp(join(tmpdir(), 'profile-route-'));
   const profileRel = 'test-profile.md';
-  await writeFile(join(tempRoot, profileRel), VALID_PROFILE, 'utf8');
+  // The master profile lives in the private data home, not the code clone.
+  const dataDir = join(tempRoot, 'private-data');
+  await mkdir(dataDir, { recursive: true });
+  const profileFile = join(dataDir, profileRel);
+  await writeFile(profileFile, VALID_PROFILE, 'utf8');
   await mkdir(join(tempRoot, 'docs/agents'), { recursive: true });
   await writeFile(
     join(tempRoot, 'docs/agents/profile-editor.md'),
@@ -82,6 +86,7 @@ async function main() {
       PROFILE_PATH: profileRel,
       AGENTS_DIR: join(tempRoot, 'docs/agents'),
       PROFILE_AI_MOCK: '1',
+      JOBHUNTER_DATA_DIR: dataDir,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -111,7 +116,7 @@ async function main() {
     assert(saved.status === 200, `PUT profile returns 200 (got ${saved.status})`);
     assert(saved.data?.markdown === edited, 'PUT returns saved markdown');
 
-    const onDisk = await readFile(join(tempRoot, profileRel), 'utf8');
+    const onDisk = await readFile(profileFile, 'utf8');
     assert(onDisk === edited, 'PUT persists to disk');
 
     const badSave = await fetchJson(`http://localhost:${PORT}/api/profile`, {
@@ -121,7 +126,7 @@ async function main() {
     });
     assert(badSave.status === 422, `invalid PUT returns 422 (got ${badSave.status})`);
     assert(badSave.data?.code === 'PROFILE_INCOMPLETE', 'invalid PUT code PROFILE_INCOMPLETE');
-    const stillEdited = await readFile(join(tempRoot, profileRel), 'utf8');
+    const stillEdited = await readFile(profileFile, 'utf8');
     assert(stillEdited === edited, 'invalid PUT does not mutate file');
 
     const preview = await fetchJson(`http://localhost:${PORT}/api/profile/ai-preview`, {
@@ -132,7 +137,7 @@ async function main() {
     assert(preview.status === 200, `AI preview returns 200 (got ${preview.status})`);
     assert(typeof preview.data?.proposal === 'string', 'AI preview returns proposal');
     assert(preview.data.proposal !== edited, 'AI preview returns a different proposal');
-    const afterPreview = await readFile(join(tempRoot, profileRel), 'utf8');
+    const afterPreview = await readFile(profileFile, 'utf8');
     assert(afterPreview === edited, 'AI preview does not write profile file');
 
     const applied = await fetchJson(`http://localhost:${PORT}/api/profile/ai-apply`, {
@@ -145,7 +150,7 @@ async function main() {
     });
     assert(applied.status === 200, `AI apply returns 200 (got ${applied.status})`);
     assert(applied.data?.markdown === preview.data.proposal, 'AI apply returns applied markdown');
-    const afterApply = await readFile(join(tempRoot, profileRel), 'utf8');
+    const afterApply = await readFile(profileFile, 'utf8');
     assert(afterApply === preview.data.proposal, 'AI apply persists proposal');
   } finally {
     server.kill('SIGTERM');

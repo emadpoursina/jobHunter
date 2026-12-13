@@ -1,7 +1,14 @@
 // Self-check for apply_url column + updateJob round-trip
 // Run: cd tools/job-collector && bun run server/db.apply-url.self-check.js
-import { insertJob, getJobById, updateJob, deleteJob } from './db.js';
-import { normalizeApplyUrl } from './routes/jobs.js';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+
+const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'jobhunter-apply-url-check-'));
+process.env.JOBHUNTER_DATA_DIR = DATA_DIR;
+
+const { insertJob, getJobById, updateJob, deleteJob, close } = await import('./db.js');
+const { normalizeApplyUrl } = await import('./routes/jobs.js');
 
 let failures = 0;
 function assert(cond, msg) {
@@ -56,6 +63,9 @@ function main() {
     const deleted = deleteJob(id);
     assert(deleted, 'throwaway job cleaned up');
   }
+
+  close();
+  rmSync(DATA_DIR, { recursive: true, force: true });
 
   if (failures === 0) {
     console.log('OK');

@@ -1,6 +1,6 @@
 // Self-check for profile AI preview/apply (pipeline/profileEditor.js)
 // Run: cd tools/job-collector && bun run pipeline/profileAiUpdate.self-check.js
-// Uses temp REPO_ROOT + mocked LLM — does not call a real provider.
+// Uses temp JOBHUNTER_DATA_DIR + mocked LLM — does not call a real provider.
 // Asserts:
 //   1. preview returns a proposal without modifying the profile file
 //   2. invalid LLM output is rejected
@@ -60,6 +60,7 @@ async function main() {
   const tempRoot = await mkdtemp(join(tmpdir(), 'profile-ai-'));
   const profileRel = 'test-profile.md';
   process.env.REPO_ROOT = tempRoot;
+  process.env.JOBHUNTER_DATA_DIR = tempRoot;
   process.env.PROFILE_PATH = profileRel;
   process.env.AGENTS_DIR = join(tempRoot, 'docs/agents');
 
