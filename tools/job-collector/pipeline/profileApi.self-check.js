@@ -1,6 +1,6 @@
 // Self-check for profile read/save API helpers (pipeline/profile.js)
 // Run: cd tools/job-collector && bun run pipeline/profileApi.self-check.js
-// Uses a temp REPO_ROOT + PROFILE_PATH — does not touch the real master profile.
+// Uses a temp JOBHUNTER_DATA_DIR + PROFILE_PATH — does not touch the real master profile.
 // Asserts:
 //   1. getProfileMarkdown reads seeded content
 //   2. saveProfileMarkdown persists valid updates
@@ -53,10 +53,24 @@ async function main() {
 
   const tempRoot = await mkdtemp(join(tmpdir(), 'profile-api-'));
   const profileRel = 'test-profile.md';
-  process.env.REPO_ROOT = tempRoot;
+  process.env.JOBHUNTER_DATA_DIR = tempRoot;
   process.env.PROFILE_PATH = profileRel;
 
-  const { getProfileMarkdown, saveProfileMarkdown, hashProfileRevision } = await import('./profile.js');
+  const { getProfileMarkdown, saveProfileMarkdown, hashProfileRevision, profileFilePath } =
+    await import('./profile.js');
+
+  assert(
+    profileFilePath() === join(tempRoot, profileRel),
+    'profileFilePath resolves PROFILE_PATH under JOBHUNTER_DATA_DIR',
+  );
+
+  let outsideRejected = false;
+  try {
+    profileFilePath('../../escaped-profile.md');
+  } catch (err) {
+    outsideRejected = err.code === 'PROFILE_PATH_OUTSIDE_DATA_DIR';
+  }
+  assert(outsideRejected, 'profileFilePath refuses a path outside JOBHUNTER_DATA_DIR');
 
   await writeFile(join(tempRoot, profileRel), VALID_PROFILE, 'utf8');
 
@@ -89,6 +103,27 @@ async function main() {
   await saveProfileMarkdown(UPDATED_PROFILE.replace('Updated User', 'Cache Bust User'));
   assert(getSetting('parsed_profile') === null, 'parsed_profile cache cleared after save');
   assert(getSetting('parsed_profile_mtime') === null, 'parsed_profile_mtime cache cleared after save');
+
+  // A narrative master profile has no Personal Information block; editing it must
+  // still save, while a half-written block is rejected.
+  const NARRATIVE_PROFILE = '# Master Profile\n\n## 1. Purpose\n\nNarrative body.\n';
+  await writeFile(join(tempRoot, profileRel), NARRATIVE_PROFILE, 'utf8');
+  const narrativeSave = await saveProfileMarkdown(
+    NARRATIVE_PROFILE.replace('Narrative body.', 'Narrative body, edited.'),
+  );
+  assert(
+    narrativeSave.markdown.includes('Narrative body, edited.'),
+    'narrative profile without a Personal Information block saves',
+  );
+
+  await expectThrows(
+    () =>
+      saveProfileMarkdown(
+        '# Master Profile\n\n## 1. Personal Information\n\n```\nFull Name: Only A Name\n```\n',
+      ),
+    'PROFILE_INCOMPLETE',
+    'half-written Personal Information block rejected',
+  );
 
   if (failures === 0) {
     console.log('OK');

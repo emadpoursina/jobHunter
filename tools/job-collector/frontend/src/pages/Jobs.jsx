@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import JobCard from '../components/JobCard.jsx';
+import { describeChange } from '../changeSummary.js';
+import JobCard, { CHANNEL_LABELS, FIT_LABELS } from '../components/JobCard.jsx';
 import { APPLICATION_STAGE_OPTIONS } from '../components/StatusBadge.jsx';
-
-const STATUS_OPTIONS = [
-  { value: '', label: 'All statuses' },
-  { value: 'raw', label: 'Raw' },
-  { value: 'parsed', label: 'Parsed' },
-  { value: 'unmatched', label: 'Not a match' },
-  { value: 'cv_generated', label: 'CV ready' },
-];
 
 const STAGE_OPTIONS = [
   { value: '', label: 'All stages' },
   ...APPLICATION_STAGE_OPTIONS,
+];
+
+const FIT_OPTIONS = [
+  { value: '', label: 'All fits' },
+  ...Object.entries(FIT_LABELS).map(([value, label]) => ({ value, label })),
+];
+
+const CHANNEL_OPTIONS = [
+  { value: '', label: 'All channels' },
+  ...Object.entries(CHANNEL_LABELS).map(([value, label]) => ({ value, label })),
 ];
 
 const SOURCE_OPTIONS = [
@@ -28,6 +31,8 @@ const SOURCE_OPTIONS = [
 ];
 
 const SORT_OPTIONS = [
+  { value: 'follow_up_date', label: 'Follow-up date' },
+  { value: 'sent_date', label: 'Sent date' },
   { value: 'score', label: 'Match score' },
   { value: 'date', label: 'Date collected' },
 ];
@@ -46,6 +51,9 @@ const DEFAULT_PAGE_SIZE = 20;
 // Sort jobs client-side by match score or collection date
 function sortJobs(jobs, sortBy) {
   const copy = [...jobs];
+
+  // follow_up_date / sent_date are sorted server-side with nulls last.
+  if (sortBy === 'follow_up_date' || sortBy === 'sent_date') return copy;
 
   if (sortBy === 'date') {
     copy.sort(
@@ -74,18 +82,32 @@ async function applyBulkAction(id, action) {
   return api.updateJob(id, { status: action });
 }
 
+// Human label for a recently deleted application
+function deletedLabel(entry) {
+  const parts = [entry.company, entry.title].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : `Application #${entry.jobId}`;
+}
+
 export default function Jobs() {
   const [loading, setLoading] = useState(true);
   const [jobs, setJobs] = useState([]);
   const [alert, setAlert] = useState(null);
   const [selected, setSelected] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [recentDeletes, setRecentDeletes] = useState([]);
+  const [undoingDeleteId, setUndoingDeleteId] = useState(null);
+  // The newer change that refused an undo-delete, kept on screen after the alert fades
+  const [undoConflict, setUndoConflict] = useState(null);
+  const [followUpProposal, setFollowUpProposal] = useState(null);
+  const [savingFollowUp, setSavingFollowUp] = useState(false);
 
-  const [statusFilter, setStatusFilter] = useState('');
   const [stageFilter, setStageFilter] = useState('');
+  const [fitFilter, setFitFilter] = useState('');
+  const [channelFilter, setChannelFilter] = useState('');
+  const [missingFollowUp, setMissingFollowUp] = useState(false);
   const [sourceFilter, setSourceFilter] = useState('');
   const [countryFilter, setCountryFilter] = useState('');
-  const [sortBy, setSortBy] = useState('score');
+  const [sortBy, setSortBy] = useState('follow_up_date');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
@@ -99,9 +121,11 @@ export default function Jobs() {
   // Load jobs from the API using current filter selections
   const loadJobs = useCallback(async () => {
     try {
-      const filters = {};
-      if (statusFilter) filters.status = statusFilter;
+      const filters = { sort: sortBy };
       if (stageFilter) filters.application_stage = stageFilter;
+      if (fitFilter) filters.fit = fitFilter;
+      if (channelFilter) filters.channel = channelFilter;
+      if (missingFollowUp) filters.missing_follow_up = true;
       if (sourceFilter) filters.source = sourceFilter;
       if (countryFilter) filters.country_code = countryFilter;
 
@@ -112,12 +136,26 @@ export default function Jobs() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, stageFilter, sourceFilter, countryFilter, showAlert]);
+  }, [stageFilter, fitFilter, channelFilter, missingFollowUp, sourceFilter, countryFilter, sortBy, showAlert]);
 
   useEffect(() => {
     setLoading(true);
     loadJobs();
   }, [loadJobs]);
+
+  // Deleted applications stay recoverable here until their undo is used
+  const loadRecentDeletes = useCallback(async () => {
+    try {
+      const { deleted } = await api.getRecentDeletes(10);
+      setRecentDeletes(deleted ?? []);
+    } catch {
+      setRecentDeletes([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRecentDeletes();
+  }, [loadRecentDeletes]);
 
   // Drop selection when the visible list changes (filters / reload)
   useEffect(() => {
@@ -127,7 +165,7 @@ export default function Jobs() {
   // Reset to first page when filters or sort change
   useEffect(() => {
     setPage(1);
-  }, [statusFilter, stageFilter, sourceFilter, countryFilter, sortBy, pageSize]);
+  }, [stageFilter, fitFilter, channelFilter, missingFollowUp, sourceFilter, countryFilter, sortBy, pageSize]);
 
   const [countryOptions, setCountryOptions] = useState([{ value: '', label: 'All countries' }]);
 
@@ -199,7 +237,9 @@ export default function Jobs() {
 
     if (
       action === 'remove' &&
-      !window.confirm(`Delete ${ids.length} job(s)? This cannot be undone.`)
+      !window.confirm(
+        `Delete ${ids.length} job(s)? Each delete is recorded in history; undo from the Recently deleted list.`,
+      )
     ) {
       return;
     }
@@ -209,18 +249,30 @@ export default function Jobs() {
 
     let ok = 0;
     let fail = 0;
+    const proposalIds = [];
+    let proposalDate = null;
 
     for (const id of ids) {
       try {
-        await applyBulkAction(id, action);
+        const result = await applyBulkAction(id, action);
         ok += 1;
+        if (action === 'applied' && result?.proposedFollowUpDate) {
+          proposalIds.push(id);
+          proposalDate = proposalDate ?? result.proposedFollowUpDate;
+        }
       } catch {
         fail += 1;
       }
     }
 
     await loadJobs();
+    if (action === 'remove') await loadRecentDeletes();
     setBulkBusy(false);
+
+    // Surface the server's today+7 proposal so the quick path matches the form
+    if (proposalIds.length > 0) {
+      setFollowUpProposal({ date: proposalDate, ids: proposalIds });
+    }
 
     if (fail === 0) {
       const labels = {
@@ -236,27 +288,70 @@ export default function Jobs() {
     }
   }
 
+  // Restore one deleted application through its delete history row
+  async function handleUndoDelete(entry) {
+    setUndoingDeleteId(entry.changeId);
+    setAlert(null);
+    setUndoConflict(null);
+
+    try {
+      const result = await api.undoChange(entry.jobId, entry.changeId);
+      await loadJobs();
+      await loadRecentDeletes();
+      if (result.job) {
+        showAlert(`Restored ${deletedLabel(entry)}.`, 'info');
+      } else {
+        showAlert('Undo recorded.', 'info');
+      }
+    } catch (err) {
+      if (err.code === 'UNDO_CONFLICT') {
+        // 409 body: the newer change that blocks this undo (FR-016)
+        setUndoConflict(err.newerChange ?? null);
+        showAlert(`${err.message} Newer change: ${describeChange(err.newerChange)}`);
+      } else {
+        showAlert(err.message);
+      }
+      await loadRecentDeletes();
+    } finally {
+      setUndoingDeleteId(null);
+    }
+  }
+
+  // Save the (editable) proposed follow-up for every job marked applied
+  async function handleSaveFollowUpProposal() {
+    if (!followUpProposal?.date) return;
+    setSavingFollowUp(true);
+    setAlert(null);
+
+    let ok = 0;
+    let fail = 0;
+    for (const id of followUpProposal.ids) {
+      try {
+        await api.updateJob(id, { followUpDate: followUpProposal.date });
+        ok += 1;
+      } catch {
+        fail += 1;
+      }
+    }
+
+    await loadJobs();
+    setSavingFollowUp(false);
+    const { date } = followUpProposal;
+    setFollowUpProposal(null);
+    showAlert(
+      fail === 0
+        ? `Follow-up date ${date} saved for ${ok} job(s).`
+        : `${ok} follow-up date(s) saved, ${fail} failed.`,
+      fail === 0 ? 'info' : 'err',
+    );
+  }
+
   return (
     <div>
       <h1>Jobs</h1>
       <p className="subtitle">Browse collected job listings.</p>
 
       <div className="filter-bar">
-        <div className="filter-field">
-          <label htmlFor="filter-status">Status</label>
-          <select
-            id="filter-status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            {STATUS_OPTIONS.map(({ value, label }) => (
-              <option key={value || 'all'} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <div className="filter-field">
           <label htmlFor="filter-stage">Stage</label>
           <select
@@ -271,6 +366,45 @@ export default function Jobs() {
             ))}
           </select>
         </div>
+
+        <div className="filter-field">
+          <label htmlFor="filter-fit">Fit</label>
+          <select
+            id="filter-fit"
+            value={fitFilter}
+            onChange={(e) => setFitFilter(e.target.value)}
+          >
+            {FIT_OPTIONS.map(({ value, label }) => (
+              <option key={value || 'all-fits'} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-field">
+          <label htmlFor="filter-channel">Channel</label>
+          <select
+            id="filter-channel"
+            value={channelFilter}
+            onChange={(e) => setChannelFilter(e.target.value)}
+          >
+            {CHANNEL_OPTIONS.map(({ value, label }) => (
+              <option key={value || 'all-channels'} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <label className="filter-check">
+          <input
+            type="checkbox"
+            checked={missingFollowUp}
+            onChange={(e) => setMissingFollowUp(e.target.checked)}
+          />
+          <span>Missing follow-up</span>
+        </label>
 
         <div className="filter-field">
           <label htmlFor="filter-source">Source</label>
@@ -412,6 +546,78 @@ export default function Jobs() {
             </div>
           </div>
         </>
+      )}
+
+      {followUpProposal && (
+        <div className="follow-up-proposal">
+          <span className="follow-up-proposal-label">
+            Proposed follow-up for {followUpProposal.ids.length} job(s)
+          </span>
+          <input
+            type="date"
+            aria-label="Proposed follow-up date"
+            value={followUpProposal.date ?? ''}
+            onChange={(e) =>
+              setFollowUpProposal((prev) => ({ ...prev, date: e.target.value }))
+            }
+            disabled={savingFollowUp}
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleSaveFollowUpProposal}
+            disabled={savingFollowUp || !followUpProposal.date}
+          >
+            {savingFollowUp ? 'Saving…' : 'Save follow-up'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setFollowUpProposal(null)}
+            disabled={savingFollowUp}
+          >
+            Skip
+          </button>
+        </div>
+      )}
+
+      {undoConflict && (
+        <section className="card job-detail-section">
+          <div className="card-title">Undo refused</div>
+          <div className="alert alert-err">
+            <div>Newer change: {describeChange(undoConflict)}</div>
+            <button type="button" className="btn" onClick={() => setUndoConflict(null)}>
+              Dismiss
+            </button>
+          </div>
+        </section>
+      )}
+
+      {recentDeletes.length > 0 && (
+        <section className="card job-detail-section">
+          <div className="card-title">Recently deleted</div>
+          <p className="hint">Deleted applications stay here until their delete is undone.</p>
+          <ul className="history-list">
+            {recentDeletes.map((entry) => (
+              <li key={entry.changeId} className="history-row">
+                <div className="history-meta">
+                  <strong>{deletedLabel(entry)}</strong>
+                  {entry.applicationStage ? ` · ${entry.applicationStage}` : ''}
+                  {' · deleted '}
+                  {entry.deletedAt}
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => handleUndoDelete(entry)}
+                  disabled={undoingDeleteId === entry.changeId || bulkBusy}
+                >
+                  {undoingDeleteId === entry.changeId ? 'Undoing…' : 'Undo delete'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {alert && (

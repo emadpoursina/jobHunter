@@ -8,13 +8,14 @@ import {
   getRecentRuns,
   getRunById,
   getSetting,
-  insertJob,
   insertRun,
   jobExistsByUrl,
   updateJob,
   updateRun,
 } from '../db.js';
 import { enqueueJob } from '../queue.js';
+import { createApplication } from '../history.js';
+import { scheduleExport } from '../export.js';
 
 const router = Router();
 
@@ -56,7 +57,7 @@ function listCollectors() {
 
 // Insert a job from RSS/collector fields without calling the LLM
 function insertWithoutParse(rawOffer, source, status) {
-  return insertJob({
+  return createApplication({
     source: rawOffer.source ?? source,
     sourceUrl: rawOffer.sourceUrl ?? null,
     rawText: rawOffer.rawText,
@@ -87,13 +88,13 @@ async function processRawOffers(runId, source, rawOffers) {
       }
 
       if (rawOffer.skipParse) {
-        const jobId = insertWithoutParse(rawOffer, source, 'raw');
-        if (jobId) jobsNew += 1;
+        const job = insertWithoutParse(rawOffer, source, 'raw');
+        if (job) jobsNew += 1;
         continue;
       }
 
       const offer = await parseOffer(rawOffer);
-      const jobId = insertJob({
+      const createdJob = createApplication({
         source: rawOffer.source ?? source,
         sourceUrl: rawOffer.sourceUrl ?? null,
         rawText: rawOffer.rawText,
@@ -111,11 +112,14 @@ async function processRawOffers(runId, source, rawOffers) {
         status: 'parsed',
       });
 
-      if (!jobId) continue;
+      if (!createdJob) continue;
 
+      const jobId = createdJob.id;
       const job = getJobById(jobId);
       const offerMdPath = await writeOfferMd(job);
       updateJob(jobId, { offerMdPath });
+      // Non-history write: refresh the readable export snapshot too.
+      scheduleExport();
       jobsNew += 1;
     } catch (err) {
       const label = rawOffer.sourceUrl ?? rawOffer.company ?? 'unknown listing';

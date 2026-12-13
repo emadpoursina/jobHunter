@@ -1,6 +1,14 @@
 // Self-check for server/db.js applied_at + application_stage
 // Run: cd tools/job-collector && bun run server/db.self-check.js
-import {
+import { Database } from 'bun:sqlite';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+
+const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'jobhunter-db-check-'));
+process.env.JOBHUNTER_DATA_DIR = DATA_DIR;
+
+const {
   insertJob,
   getJobById,
   getJobs,
@@ -10,13 +18,10 @@ import {
   migrate,
   migrateApplicationStages,
   APPLICATION_STAGES,
-} from './db.js';
-import { Database } from 'bun:sqlite';
-import path from 'path';
-import { fileURLToPath } from 'url';
+  close,
+} = await import('./db.js');
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DB_PATH = path.join(__dirname, '..', 'data', 'jobs.db');
+const DB_PATH = path.join(DATA_DIR, 'db', 'jobs.db');
 
 let failures = 0;
 function assert(cond, msg) {
@@ -34,10 +39,11 @@ function main() {
   assert(
     APPLICATION_STAGES.includes('not_started') &&
       APPLICATION_STAGES.includes('sent') &&
-      APPLICATION_STAGES.length === 9,
-    `APPLICATION_STAGES documents 9 funnel values (${APPLICATION_STAGES.length})`,
+      APPLICATION_STAGES.length === 10,
+    `APPLICATION_STAGES documents 10 funnel values (${APPLICATION_STAGES.length})`,
   );
 
+  migrate();
   const cols = new Database(DB_PATH).prepare('PRAGMA table_info(jobs)').all();
   assert(
     cols.some((c) => c.name === 'application_stage'),
@@ -218,6 +224,9 @@ function main() {
       assert(deleted, `throwaway job ${id} cleaned up`);
     }
   }
+
+  close();
+  rmSync(DATA_DIR, { recursive: true, force: true });
 
   if (failures === 0) {
     console.log('OK');

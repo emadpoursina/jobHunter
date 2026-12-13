@@ -102,7 +102,7 @@ Copy `.env.example` to `.env` and adjust as needed.
 | `OPENROUTER_API_KEY` | — | Required when using OpenRouter |
 | `OPENROUTER_MODEL` | — | OpenRouter model slug (e.g. `anthropic/claude-sonnet-4`) |
 | `OPENROUTER_PROVIDER_ORDER` | — | Optional comma-separated provider slugs for OpenRouter routing |
-| `PROFILE_PATH` | `phase2/profile/master-profile.md` | Candidate profile (relative to `REPO_ROOT`) |
+| `PROFILE_PATH` | `phase2/profile/master-profile.md` | Candidate profile, resolved under `JOBHUNTER_DATA_DIR` (never the public clone) |
 | `AGENTS_DIR` | `docs/agents` | Agent prompt files directory |
 | `OFFERS_DIR` | `phase2/offers/by-country` | Where parsed offer `.md` files are written |
 | `CV_OUTPUT_DIR` | `phase2/documents/generated` | Where generated CV `.md` files are written |

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { DEFAULT_LLM_TASKS, getAllSettings, getSetting, setSetting } from '../db.js';
 import { asyncHandler } from '../errors.js';
 import { callLlm } from '../llm.js';
+import { readBackupResult } from '../backup.js';
 
 const router = Router();
 
@@ -73,7 +74,10 @@ router.get('/', (_req, res) => {
     // Ensure newer tasks (e.g. cover_letter) appear even if DB was seeded earlier
     settings.llm_tasks = normalizeLlmTasks(settings.llm_tasks, DEFAULT_LLM_TASKS);
   }
-  res.json({ settings: formatSettingsForResponse(settings) });
+  res.json({
+    settings: formatSettingsForResponse(settings),
+    backup: readBackupResult(),
+  });
 });
 
 // Replace all settings; empty API key fields preserve stored keys

@@ -1,11 +1,10 @@
 import { callLlm, resolveTaskLlm } from '../server/llm.js';
 import { loadAgentPrompt } from './agentSkills.js';
-import { readRepoFile } from './repoFiles.js';
+import { PROFILE_PATH, readProfileFile } from './profile.js';
 
 const COVER_LETTER_MAX_TOKENS = 2000;
 
 const AGENTS_DIR = process.env.AGENTS_DIR ?? 'docs/agents';
-const PROFILE_PATH = process.env.PROFILE_PATH ?? 'phase2/profile/master-profile.md';
 
 const DEFAULT_COVER_LETTER_PROMPT = `Write a tailored, ready-to-send cover letter in Markdown.
 - Use only facts from the candidate profile; never fabricate experience or skills
@@ -63,7 +62,7 @@ function formatList(value) {
 }
 
 async function buildUserMessage(job) {
-  const profile = await readRepoFile(PROFILE_PATH);
+  const profile = await readProfileFile(PROFILE_PATH);
 
   if (!profile) {
     const err = new Error(

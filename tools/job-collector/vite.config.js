@@ -8,8 +8,19 @@ export default defineConfig(({ mode }) => {
     root: 'frontend',
     plugins: [react()],
     server: {
+      host: '127.0.0.1',
       proxy: {
-        '/api': env.API_PROXY_TARGET || 'http://localhost:3061',
+        '/api': {
+          target: env.API_PROXY_TARGET || 'http://127.0.0.1:3061',
+          changeOrigin: false,
+          // The API gate accepts loopback same-port origins; the Vite dev origin
+          // is a different port, so drop it before forwarding dev requests.
+          configure: (proxy) => {
+            proxy.on('proxyReq', (proxyReq) => {
+              proxyReq.removeHeader('origin');
+            });
+          },
+        },
       },
     },
   };

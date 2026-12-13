@@ -6,6 +6,8 @@ import { cvToPdf } from '../../pipeline/cvPdf.js';
 import { parseOffer } from '../../pipeline/parser.js';
 import { readRepoFile, writeCoverLetterMd, writeCvMd, writeOfferMd } from '../../pipeline/repoFiles.js';
 import { getJobById, updateJob } from '../db.js';
+import { scheduleExport } from '../export.js';
+import { updateApplication } from '../history.js';
 import { asyncHandler } from '../errors.js';
 import { enqueueJob } from '../queue.js';
 
@@ -102,8 +104,8 @@ router.post('/jobs/:id/save', asyncHandler(async (req, res) => {
   const mergedJob = { ...existing, ...fields };
   const offerMdPath = await writeOfferMd(mergedJob);
 
-  const job = updateJob(id, { ...fields, offerMdPath });
-  res.status(201).json({ job });
+  const result = updateApplication(id, { ...fields, offerMdPath }, { actor: 'ui' });
+  res.status(201).json({ job: result.job, change: result.change });
 }));
 
 // Enqueue tailored CV generation for an existing job
@@ -129,6 +131,8 @@ router.post('/jobs/:id/cv', (req, res) => {
       const cvMarkdown = await generateCv(job);
       const cvMdPath = await writeCvMd(job, cvMarkdown);
       updateJob(id, { cvMdPath, status: 'cv_generated' });
+      // Non-history write: refresh the readable export snapshot too.
+      scheduleExport();
       console.log(`[INFO] [pipeline] CV generated for job ${id} at ${cvMdPath}`);
     } catch (err) {
       console.error(`[ERROR] [pipeline] CV generation failed for job ${id}:`, err.message);
@@ -237,6 +241,7 @@ router.post('/jobs/:id/cover-letter', (req, res) => {
       const coverLetterMarkdown = await generateCoverLetter(job);
       const coverLetterMdPath = await writeCoverLetterMd(job, coverLetterMarkdown);
       updateJob(id, { coverLetterMdPath });
+      scheduleExport();
       console.log(`[INFO] [pipeline] Cover letter generated for job ${id} at ${coverLetterMdPath}`);
     } catch (err) {
       console.error(`[ERROR] [pipeline] Cover letter generation failed for job ${id}:`, err.message);

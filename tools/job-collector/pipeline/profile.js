@@ -1,8 +1,8 @@
 import { createHash } from 'crypto';
-import { mkdir, rename, stat, writeFile } from 'fs/promises';
-import { dirname } from 'path';
+import { mkdir, readFile, rename, stat, writeFile } from 'fs/promises';
+import path, { dirname } from 'path';
+import { isInside, resolveDataDir } from '../server/data-dir.js';
 import { getSetting, setSetting } from '../server/db.js';
-import { repoPath, readRepoFile } from './repoFiles.js';
 
 export const PROFILE_PATH = process.env.PROFILE_PATH ?? 'phase2/profile/master-profile.md';
 const CACHE_KEY = 'parsed_profile';
@@ -24,6 +24,34 @@ const KEY_ALIASES = {
 };
 
 const REQUIRED_FIELDS = ['fullName', 'email', 'phone'];
+
+// The master profile is private data: resolve it under JOBHUNTER_DATA_DIR so a
+// save can never drop personal content into the public code clone.
+export function profileFilePath(configured = PROFILE_PATH) {
+  const value = String(configured ?? '').trim();
+  const dataDir = resolveDataDir();
+  const target = path.resolve(dataDir, value);
+
+  if (!isInside(target, dataDir)) {
+    const err = new Error(
+      `PROFILE_PATH must stay inside JOBHUNTER_DATA_DIR (got "${value}")`,
+    );
+    err.code = 'PROFILE_PATH_OUTSIDE_DATA_DIR';
+    throw err;
+  }
+
+  return target;
+}
+
+// Read the profile Markdown; returns null when the file is missing.
+export async function readProfileFile(configured = PROFILE_PATH) {
+  try {
+    return await readFile(profileFilePath(configured), 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
 
 // Parse the "Personal Information" fenced block from master-profile.md into a typed object
 export function parseProfileText(md) {
@@ -90,9 +118,9 @@ function parseLanguages(value) {
   return result;
 }
 
-// Read and parse the profile file at PROFILE_PATH (relative to REPO_ROOT)
+// Read and parse the profile file at PROFILE_PATH (relative to JOBHUNTER_DATA_DIR)
 export async function parseProfileFile(relativePath = PROFILE_PATH) {
-  const md = await readRepoFile(relativePath);
+  const md = await readProfileFile(relativePath);
   if (md === null) {
     const err = new Error(`master-profile.md not found at ${relativePath}`);
     err.code = 'PROFILE_INCOMPLETE';
@@ -124,7 +152,7 @@ function assertRevisionMatch(currentMarkdown, baseRevision) {
 
 // Atomic write: temp file in same directory, then rename
 async function writeProfileFileAtomic(content) {
-  const fullPath = repoPath(PROFILE_PATH);
+  const fullPath = profileFilePath(PROFILE_PATH);
   const tempPath = `${fullPath}.tmp-${process.pid}`;
   await mkdir(dirname(fullPath), { recursive: true });
   await writeFile(tempPath, content, 'utf8');
@@ -133,9 +161,9 @@ async function writeProfileFileAtomic(content) {
 
 // Read raw profile Markdown from the configured PROFILE_PATH
 export async function getProfileMarkdown() {
-  const md = await readRepoFile(PROFILE_PATH);
+  const md = await readProfileFile(PROFILE_PATH);
   if (md === null) {
-    const err = new Error(`Profile not found at ${PROFILE_PATH}`);
+    const err = new Error(`Profile not found at ${profileFilePath(PROFILE_PATH)}`);
     err.code = 'NOT_FOUND';
     throw err;
   }
@@ -148,6 +176,32 @@ export function invalidateProfileCache() {
   setSetting(MTIME_KEY, null);
 }
 
+const PERSONAL_BLOCK_RE = /##\s*1\.\s*Personal Information/;
+
+// True when the document carries the structured Personal Information block
+export function hasPersonalInfoBlock(markdown) {
+  return PERSONAL_BLOCK_RE.test(String(markdown ?? ''));
+}
+
+/**
+ * Validate a profile document before saving. The Personal Information block is
+ * required by profile consumers, so it must parse whenever the stored or the
+ * new document carries it. A narrative master profile without the block can
+ * still be edited, but must stay Markdown.
+ */
+export function assertProfileDocument(content, currentMarkdown = null) {
+  if (hasPersonalInfoBlock(content) || hasPersonalInfoBlock(currentMarkdown)) {
+    parseProfileText(content);
+    return;
+  }
+
+  if (!/^#{1,6}\s+\S/m.test(content)) {
+    const err = new Error('Profile must be Markdown with at least one heading');
+    err.code = 'VALIDATION_ERROR';
+    throw err;
+  }
+}
+
 // Validate and save profile Markdown; never writes on validation failure
 export async function saveProfileMarkdown(content, { baseRevision } = {}) {
   if (typeof content !== 'string' || !content.trim()) {
@@ -156,12 +210,12 @@ export async function saveProfileMarkdown(content, { baseRevision } = {}) {
     throw err;
   }
 
-  const current = await readRepoFile(PROFILE_PATH);
+  const current = await readProfileFile(PROFILE_PATH);
   if (current !== null) {
     assertRevisionMatch(current, baseRevision);
   }
 
-  parseProfileText(content);
+  assertProfileDocument(content, current);
   await writeProfileFileAtomic(content);
   invalidateProfileCache();
   const markdown = content;
@@ -178,7 +232,7 @@ export async function getParsedProfile({ refresh = false } = {}) {
   const profile = await parseProfileFile();
   setSetting(CACHE_KEY, profile);
 
-  const fullPath = repoPath(PROFILE_PATH);
+  const fullPath = profileFilePath(PROFILE_PATH);
   try {
     const st = await stat(fullPath);
     setSetting(MTIME_KEY, st.mtimeMs);

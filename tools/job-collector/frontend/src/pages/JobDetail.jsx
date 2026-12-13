@@ -1,12 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { describeChange } from '../changeSummary.js';
 import CvPreview from '../components/CvPreview.jsx';
-import { matchScoreClass } from '../components/JobCard.jsx';
-import StatusBadge, { APPLICATION_STAGE_OPTIONS } from '../components/StatusBadge.jsx';
+import {
+  CHANNEL_LABELS,
+  CLOSE_REASON_LABELS,
+  FIT_LABELS,
+  matchScoreClass,
+} from '../components/JobCard.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 
 const CV_POLL_MS = 2000;
 const CV_POLL_TIMEOUT_MS = 120000;
+// Extensions GET /jobs/:id/documents/file can serve (mirrors server/routes/jobs.js).
+const OPENABLE_DOCUMENT_EXTENSIONS = ['.pdf', '.txt', '.md'];
+
+// The server marks each entry openable; fall back to the extension list for
+// responses from an older server so the list never offers a link that 400s.
+function documentIsOpenable(file) {
+  if (typeof file?.openable === 'boolean') return file.openable;
+  const name = String(file?.relPath ?? file?.name ?? '').toLowerCase();
+  return OPENABLE_DOCUMENT_EXTENSIONS.some((extension) => name.endsWith(extension));
+}
 
 // Render visa sponsorship as a small badge when present
 function VisaBadge({ visa }) {
@@ -40,6 +56,64 @@ function downloadPdf(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
+
+const TRACKER_OPTIONS = {
+  stages: [
+    ['not_started', 'Not started'],
+    ['draft', 'Draft'],
+    ['reviewed', 'Reviewed'],
+    ['sent', 'Sent'],
+    ['screening', 'Screening'],
+    ['interview', 'Interview'],
+    ['offer', 'Offer'],
+    ['rejected', 'Rejected'],
+    ['withdrawn', 'Withdrawn'],
+    ['closed', 'Closed'],
+  ],
+  closeReasons: Object.entries(CLOSE_REASON_LABELS),
+  fits: Object.entries(FIT_LABELS),
+  channels: Object.entries(CHANNEL_LABELS),
+};
+
+// Local YYYY-MM-DD, optionally offset by days.
+function dateInDays(days = 0) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+// Build editable tracker state from an API job.
+function trackerFormFromJob(job) {
+  return {
+    applicationStage: job?.applicationStage ?? 'not_started',
+    closeReason: job?.closeReason ?? '',
+    fit: job?.fit ?? '',
+    fitNote: job?.fitNote ?? '',
+    channel: job?.channel ?? '',
+    contact: job?.contact ?? '',
+    nextAction: job?.nextAction ?? '',
+    followUpDate: job?.followUpDate ?? '',
+    deadline: job?.deadline ?? '',
+    receivedDate: job?.receivedDate ?? '',
+    sentDate: job?.sentDate ?? '',
+    sentDateApproximate: Boolean(job?.sentDateApproximate),
+    repostOfJobId: job?.repostOfJobId ? String(job.repostOfJobId) : '',
+  };
+}
+
+function listingFormFromJob(job) {
+  return {
+    title: job?.title ?? '',
+    company: job?.company ?? '',
+    location: job?.location ?? '',
+    salary: job?.salary ?? '',
+    sourceUrl: job?.sourceUrl ?? job?.source_url ?? '',
+  };
+}
+
 export default function JobDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -67,6 +141,21 @@ export default function JobDetail() {
   const [savingApplyUrl, setSavingApplyUrl] = useState(false);
   const [convertingCvPdf, setConvertingCvPdf] = useState(false);
   const [convertingCoverLetterPdf, setConvertingCoverLetterPdf] = useState(false);
+  const [trackerForm, setTrackerForm] = useState(() => trackerFormFromJob(null));
+  const [savingTracker, setSavingTracker] = useState(false);
+  const [listingForm, setListingForm] = useState(() => listingFormFromJob(null));
+  const [savingListing, setSavingListing] = useState(false);
+  const [documents, setDocuments] = useState([]);
+  // Inline failure for a document that will not open (no raw JSON in a tab)
+  const [documentError, setDocumentError] = useState(null);
+  const [openingDocument, setOpeningDocument] = useState(null);
+  const [historyRows, setHistoryRows] = useState([]);
+  const [undoingId, setUndoingId] = useState(null);
+  // The newer change that refused an undo, kept on screen after the alert fades
+  const [undoConflict, setUndoConflict] = useState(null);
+  const [followUpProposal, setFollowUpProposal] = useState(null);
+  const [savingFollowUp, setSavingFollowUp] = useState(false);
+  const [jobOptions, setJobOptions] = useState([]);
 
   // Show a dismissible alert for 5 seconds
   const showAlert = useCallback((message, type = 'err') => {
@@ -131,6 +220,54 @@ export default function JobDetail() {
     const url = job?.applyUrl ?? job?.apply_url ?? '';
     setApplyUrlInput(url || '');
   }, [job?.applyUrl, job?.apply_url]);
+
+  // Sync editable tracker fields only when the job changes, not on poll refresh.
+  useEffect(() => {
+    if (!job) return;
+    setTrackerForm(trackerFormFromJob(job));
+    setListingForm(listingFormFromJob(job));
+  }, [job?.id]);
+
+  // Load folder documents and change history for this application.
+  useEffect(() => {
+    let cancelled = false;
+    if (!id) return undefined;
+
+    async function loadSideData() {
+      try {
+        const { files } = await api.getJobDocuments(id);
+        if (!cancelled) setDocuments(files ?? []);
+      } catch {
+        if (!cancelled) setDocuments([]);
+      }      try {
+        const { changes } = await api.getJobHistory(id);
+        if (!cancelled) setHistoryRows(changes ?? []);
+      } catch {
+        if (!cancelled) setHistoryRows([]);
+      }
+    }
+
+    loadSideData();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, job?.folder, job?.updatedAt]);
+
+  // Repost-of choices come from the current application list.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getJobs()
+      .then(({ jobs }) => {
+        if (!cancelled) setJobOptions(jobs ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setJobOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job?.id]);
 
   // Poll until CV markdown appears / changes after generation starts
   useEffect(() => {
@@ -329,13 +466,48 @@ export default function JobDetail() {
     const appliedUrl = job?.applyUrl ?? job?.apply_url ?? job?.sourceUrl ?? null;
 
     try {
-      const { job: updated } = await api.markApplied(id, appliedUrl);
+      const response = await api.markApplied(id, appliedUrl);
+      const updated = response.job;
       setJob(updated);
-      showAlert('Application recorded (applied_at timestamp saved).', 'info');
+      setTrackerForm(trackerFormFromJob(updated));
+      await reloadHistory();
+
+      // The route proposes today + 7 whenever the follow-up is still empty.
+      if (response.proposedFollowUpDate && !updated?.followUpDate) {
+        setFollowUpProposal(response.proposedFollowUpDate);
+        showAlert(
+          `Application recorded (applied_at timestamp saved). Proposed follow-up: ${response.proposedFollowUpDate}.`,
+          'info',
+        );
+      } else {
+        showAlert('Application recorded (applied_at timestamp saved).', 'info');
+      }
     } catch (err) {
       showAlert(err.message);
     } finally {
       setMarkingApplied(false);
+    }
+  }
+
+  // Accept or edit the proposed follow-up on this quick mark-applied path
+  async function handleSaveFollowUpProposal() {
+    if (!followUpProposal) return;
+    setSavingFollowUp(true);
+    setAlert(null);
+
+    try {
+      const { job: updated } = await api.updateJob(id, {
+        followUpDate: followUpProposal,
+      });
+      setJob(updated);
+      setTrackerForm(trackerFormFromJob(updated));
+      await reloadHistory();
+      setFollowUpProposal(null);
+      showAlert(`Follow-up date saved: ${updated?.followUpDate}.`, 'info');
+    } catch (err) {
+      showAlert(err.message);
+    } finally {
+      setSavingFollowUp(false);
     }
   }
 
@@ -392,6 +564,72 @@ export default function JobDetail() {
     }
   }
 
+  // Edit the listing fields the importer derives from folder slugs.
+  function handleListingChange(field, value) {
+    setListingForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  // Open a folder document only when the server can serve it. The window is
+  // opened up front so the click stays trusted, then pointed at the file; a
+  // failure is reported inside Job detail instead of showing raw JSON in a tab.
+  async function handleOpenDocument(file) {
+    if (!documentIsOpenable(file)) return;
+    setDocumentError(null);
+    setOpeningDocument(file.relPath);
+
+    const url = api.documentFileUrl(id, file.relPath);
+    const opened = window.open('', '_blank');
+
+    try {
+      const res = await fetch(url, { method: 'HEAD' });
+      if (!res.ok) {
+        let reason =
+          res.status === 404
+            ? 'the file is no longer in the application folder'
+            : `the tracker answered ${res.status}`;
+        // The error body is JSON; read its message instead of showing the body.
+        try {
+          const body = await fetch(url).then((r) => r.json());
+          if (body?.error) reason = body.error;
+        } catch {
+          // keep the status-based message
+        }
+        opened?.close();
+        setDocumentError(`${file.relPath}: ${reason}`);
+        return;
+      }
+      if (opened) opened.location.replace(url);
+      else window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      opened?.close();
+      setDocumentError(`${file.relPath}: ${err.message || 'could not be opened'}`);
+    } finally {
+      setOpeningDocument(null);
+    }
+  }
+
+  async function handleSaveListing(event) {
+    event.preventDefault();
+    setSavingListing(true);
+    setAlert(null);
+
+    try {
+      const { job: updated } = await api.updateJob(id, {
+        title: listingForm.title,
+        company: listingForm.company,
+        location: listingForm.location,
+        salary: listingForm.salary,
+        sourceUrl: listingForm.sourceUrl,
+      });
+      setJob(updated);
+      showAlert('Listing fields saved.', 'info');
+    } catch (err) {
+      showAlert(err.message);
+    } finally {
+      setSavingListing(false);
+    }
+  }
+
   async function handleSaveApplyUrl() {
     setSavingApplyUrl(true);
     setAlert(null);
@@ -409,13 +647,114 @@ export default function JobDetail() {
 
   // Remove the job record and return to the list
   async function handleDelete() {
-    if (!window.confirm('Delete this job? This cannot be undone.')) return;
+    if (
+      !window.confirm(
+        'Delete this job? The delete is recorded in history; undo it from the Recently deleted list on the Jobs page.',
+      )
+    ) {
+      return;
+    }
 
     try {
       await api.deleteJob(id);
       navigate('/jobs');
     } catch (err) {
       showAlert(err.message);
+    }
+  }
+
+  // Edit one tracker field; moving to sent proposes today + 7 days (editable).
+  function handleTrackerChange(field, value) {
+    setTrackerForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  async function reloadHistory() {
+    try {
+      const { changes } = await api.getJobHistory(id);
+      setHistoryRows(changes ?? []);
+    } catch {
+      // Keep the previous history list when the refresh fails.
+    }
+  }
+
+  // Save all editable Appendix A fields through the shared validator.
+  async function handleSaveTracker(event) {
+    event.preventDefault();
+    if (trackerForm.applicationStage === 'closed' && !trackerForm.closeReason) {
+      showAlert('Close reason is required when the stage is closed.');
+      return;
+    }
+
+    setSavingTracker(true);
+    setAlert(null);
+
+    try {
+      const payload = {
+        applicationStage: trackerForm.applicationStage,
+        closeReason: trackerForm.closeReason || null,
+        fit: trackerForm.fit || null,
+        fitNote: trackerForm.fitNote,
+        channel: trackerForm.channel || null,
+        contact: trackerForm.contact,
+        nextAction: trackerForm.nextAction,
+        followUpDate: trackerForm.followUpDate,
+        deadline: trackerForm.deadline,
+        receivedDate: trackerForm.receivedDate,
+        sentDate: trackerForm.sentDate,
+        sentDateApproximate: trackerForm.sentDateApproximate,
+        repostOfJobId: trackerForm.repostOfJobId ? Number(trackerForm.repostOfJobId) : null,
+      };
+
+      const response = await api.updateJob(id, payload);
+      const updated = response.job;
+      setJob(updated);
+      setTrackerForm(trackerFormFromJob(updated));
+      await reloadHistory();
+
+      // Choosing stage `sent` here proposes today + 7 like the quick
+      // mark-applied paths, so the primary stage→sent route is not silent.
+      if (response.proposedFollowUpDate && !updated?.followUpDate) {
+        setFollowUpProposal(response.proposedFollowUpDate);
+        showAlert(
+          `Application saved. Proposed follow-up: ${response.proposedFollowUpDate}.`,
+          'info',
+        );
+      } else {
+        showAlert('Application saved.', 'info');
+      }
+    } catch (err) {
+      showAlert(err.message);
+    } finally {
+      setSavingTracker(false);
+    }
+  }
+
+  async function handleUndo(changeId) {
+    setUndoingId(changeId);
+    setAlert(null);
+    setUndoConflict(null);
+    try {
+      const result = await api.undoChange(id, changeId);
+      if (result.job) {
+        setJob(result.job);
+        setTrackerForm(trackerFormFromJob(result.job));
+      } else {
+        navigate('/jobs');
+        return;
+      }
+      await reloadHistory();
+      showAlert('Change undone.', 'info');
+    } catch (err) {
+      if (err.code === 'UNDO_CONFLICT') {
+        // 409 body: the newer change that blocks this undo (FR-016)
+        setUndoConflict(err.newerChange ?? null);
+        showAlert(`${err.message} Newer change: ${describeChange(err.newerChange)}`);
+        await reloadHistory();
+      } else {
+        showAlert(err.message);
+      }
+    } finally {
+      setUndoingId(null);
     }
   }
 
@@ -494,6 +833,346 @@ export default function JobDetail() {
           )}
         </div>
       </header>
+
+      <section className="card job-detail-section">
+        <div className="card-title">Listing</div>
+        <form className="tracker-form" onSubmit={handleSaveListing}>
+          <div className="tracker-grid">
+            <div className="filter-field">
+              <label htmlFor="listing-title">Title</label>
+              <input
+                id="listing-title"
+                type="text"
+                dir="auto"
+                value={listingForm.title}
+                onChange={(e) => handleListingChange('title', e.target.value)}
+                disabled={savingListing}
+              />
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="listing-company">Company</label>
+              <input
+                id="listing-company"
+                type="text"
+                dir="auto"
+                value={listingForm.company}
+                onChange={(e) => handleListingChange('company', e.target.value)}
+                disabled={savingListing}
+              />
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="listing-location">Location</label>
+              <input
+                id="listing-location"
+                type="text"
+                dir="auto"
+                value={listingForm.location}
+                onChange={(e) => handleListingChange('location', e.target.value)}
+                disabled={savingListing}
+              />
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="listing-salary">Salary</label>
+              <input
+                id="listing-salary"
+                type="text"
+                dir="auto"
+                value={listingForm.salary}
+                onChange={(e) => handleListingChange('salary', e.target.value)}
+                disabled={savingListing}
+              />
+            </div>
+          </div>
+
+          <div className="filter-field tracker-wide">
+            <label htmlFor="listing-source-url">Listing link</label>
+            <input
+              id="listing-source-url"
+              type="url"
+              value={listingForm.sourceUrl}
+              placeholder="https://…"
+              onChange={(e) => handleListingChange('sourceUrl', e.target.value)}
+              disabled={savingListing}
+            />
+            <p className="hint">Correct the title, company, location, salary, or listing link after import.</p>
+          </div>
+
+          <div className="btn-actions">
+            <button type="submit" className="btn btn-primary" disabled={savingListing}>
+              {savingListing ? 'Saving…' : 'Save listing fields'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="card job-detail-section">
+        <div className="card-title">Tracker</div>
+        <form className="tracker-form" onSubmit={handleSaveTracker}>
+          <div className="tracker-grid">
+            <div className="filter-field">
+              <label htmlFor="tracker-stage">Stage</label>
+              <select
+                id="tracker-stage"
+                value={trackerForm.applicationStage}
+                onChange={(e) => handleTrackerChange('applicationStage', e.target.value)}
+                disabled={savingTracker}
+              >
+                {TRACKER_OPTIONS.stages.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-close-reason">Close reason</label>
+              <select
+                id="tracker-close-reason"
+                value={trackerForm.closeReason}
+                onChange={(e) => handleTrackerChange('closeReason', e.target.value)}
+                disabled={savingTracker || trackerForm.applicationStage !== 'closed'}
+              >
+                <option value="">—</option>
+                {TRACKER_OPTIONS.closeReasons.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+              {trackerForm.applicationStage === 'closed' && !trackerForm.closeReason && (
+                <p className="field-error">Required when stage is closed.</p>
+              )}
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-fit">Fit</label>
+              <select
+                id="tracker-fit"
+                value={trackerForm.fit}
+                onChange={(e) => handleTrackerChange('fit', e.target.value)}
+                disabled={savingTracker}
+              >
+                <option value="">—</option>
+                {TRACKER_OPTIONS.fits.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-channel">Channel</label>
+              <select
+                id="tracker-channel"
+                value={trackerForm.channel}
+                onChange={(e) => handleTrackerChange('channel', e.target.value)}
+                disabled={savingTracker}
+              >
+                <option value="">—</option>
+                {TRACKER_OPTIONS.channels.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-sent-date">Sent date</label>
+              <input
+                id="tracker-sent-date"
+                type="date"
+                value={trackerForm.sentDate || ''}
+                onChange={(e) => handleTrackerChange('sentDate', e.target.value)}
+                disabled={savingTracker}
+              />
+            </div>
+
+            <label className="filter-check">
+              <input
+                type="checkbox"
+                checked={trackerForm.sentDateApproximate}
+                onChange={(e) => handleTrackerChange('sentDateApproximate', e.target.checked)}
+                disabled={savingTracker}
+              />
+              <span>Sent date is approximate</span>
+            </label>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-follow-up">Follow-up date</label>
+              <input
+                id="tracker-follow-up"
+                type="date"
+                value={trackerForm.followUpDate || ''}
+                onChange={(e) => handleTrackerChange('followUpDate', e.target.value)}
+                disabled={savingTracker}
+              />
+              {trackerForm.applicationStage === 'sent' && !trackerForm.followUpDate && (
+                <p className="hint">Proposed: {dateInDays(7)}</p>
+              )}
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-deadline">Deadline</label>
+              <input
+                id="tracker-deadline"
+                type="date"
+                value={trackerForm.deadline || ''}
+                onChange={(e) => handleTrackerChange('deadline', e.target.value)}
+                disabled={savingTracker}
+              />
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-received">Received date</label>
+              <input
+                id="tracker-received"
+                type="date"
+                value={trackerForm.receivedDate || ''}
+                onChange={(e) => handleTrackerChange('receivedDate', e.target.value)}
+                disabled={savingTracker}
+              />
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor="tracker-repost">Repost of</label>
+              <select
+                id="tracker-repost"
+                value={trackerForm.repostOfJobId}
+                onChange={(e) => handleTrackerChange('repostOfJobId', e.target.value)}
+                disabled={savingTracker}
+              >
+                <option value="">—</option>
+                {jobOptions
+                  .filter((option) => option.id !== job.id)
+                  .map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {[option.company, option.title].filter(Boolean).join(' · ') || `Job ${option.id}`}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="filter-field tracker-wide">
+            <label htmlFor="tracker-fit-note">Fit note</label>
+            <textarea
+              id="tracker-fit-note"
+              dir="auto"
+              rows={2}
+              value={trackerForm.fitNote || ''}
+              onChange={(e) => handleTrackerChange('fitNote', e.target.value)}
+              disabled={savingTracker}
+            />
+          </div>
+
+          <div className="filter-field tracker-wide">
+            <label htmlFor="tracker-next-action">Next action</label>
+            <textarea
+              id="tracker-next-action"
+              dir="auto"
+              rows={2}
+              value={trackerForm.nextAction || ''}
+              onChange={(e) => handleTrackerChange('nextAction', e.target.value)}
+              disabled={savingTracker}
+            />
+          </div>
+
+          <div className="filter-field tracker-wide">
+            <label htmlFor="tracker-contact">Contact</label>
+            <input
+              id="tracker-contact"
+              type="text"
+              dir="auto"
+              value={trackerForm.contact || ''}
+              onChange={(e) => handleTrackerChange('contact', e.target.value)}
+              disabled={savingTracker}
+            />
+            <p className="hint">Names, links, or addresses you type yourself. Mapping import never fills this.</p>
+          </div>
+
+          <div className="btn-actions">
+            <button type="submit" className="btn btn-primary" disabled={savingTracker}>
+              {savingTracker ? 'Saving…' : 'Save tracker fields'}
+            </button>
+          </div>
+        </form>
+
+        {followUpProposal && (
+          <div className="follow-up-proposal">
+            <span className="follow-up-proposal-label">Proposed follow-up date</span>
+            <input
+              type="date"
+              aria-label="Proposed follow-up date"
+              value={followUpProposal}
+              onChange={(e) => setFollowUpProposal(e.target.value)}
+              disabled={savingFollowUp}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleSaveFollowUpProposal}
+              disabled={savingFollowUp || !followUpProposal}
+            >
+              {savingFollowUp ? 'Saving…' : 'Save follow-up'}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setFollowUpProposal(null)}
+              disabled={savingFollowUp}
+            >
+              Skip
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="card job-detail-section">
+        <div className="card-title">Documents</div>
+        {!job.folder && <p className="hint">No folder is linked to this application.</p>}
+        {job.folder && documents.length === 0 && (
+          <p className="hint">No documents found in {job.folder}.</p>
+        )}
+        {documents.length > 0 && (
+          <p className="hint">
+            PDF, text and markdown files open in a new tab. Other files (CV source,
+            generated HTML, archives) stay in the folder only.
+          </p>
+        )}
+        {documentError && (
+          <p className="document-error" role="alert">
+            {documentError}{' '}
+            <button
+              type="button"
+              className="btn document-error-dismiss"
+              onClick={() => setDocumentError(null)}
+            >
+              Dismiss
+            </button>
+          </p>
+        )}
+        {documents.length > 0 && (
+          <ul className="document-list">
+            {documents.map((file) => (
+              <li key={file.relPath}>
+                {documentIsOpenable(file) ? (
+                  <button
+                    type="button"
+                    className="document-open"
+                    onClick={() => handleOpenDocument(file)}
+                    disabled={openingDocument === file.relPath}
+                  >
+                    {openingDocument === file.relPath ? `Opening ${file.relPath}…` : file.relPath}
+                  </button>
+                ) : (
+                  <span className="document-locked" title="This file type cannot be opened in the tracker">
+                    {file.relPath}
+                    <span className="document-locked-note"> — not openable here</span>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="card job-detail-section">
         <div className="card-title">Company apply URL</div>
@@ -815,22 +1494,47 @@ export default function JobDetail() {
       )}
 
       <section className="card job-detail-section">
-        <div className="card-title">Application stage</div>
-        <div className="filter-field" style={{ maxWidth: 280, marginBottom: 12 }}>
-          <label htmlFor="job-stage">Funnel stage</label>
-          <select
-            id="job-stage"
-            value={job.applicationStage || 'not_started'}
-            onChange={(e) => handleStageChange(e.target.value)}
-            disabled={updatingStatus}
-          >
-            {APPLICATION_STAGE_OPTIONS.map(({ value, label }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
+        <div className="card-title">History</div>
+        {undoConflict && (
+          <div className="alert alert-err">
+            <div>
+              Undo refused. Newer change: {describeChange(undoConflict)}
+            </div>
+            <button type="button" className="btn" onClick={() => setUndoConflict(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {historyRows.length === 0 && <p className="hint">No changes recorded yet.</p>}
+        {historyRows.length > 0 && (
+          <ul className="history-list">
+            {historyRows.map((change) => (
+              <li key={change.id} className="history-row">
+                <div className="history-meta">
+                  <strong>#{change.id}</strong> {change.action} · {change.actor} ·{' '}
+                  {change.createdAt}
+                  {change.reason ? ` · ${change.reason}` : ''}
+                </div>
+                <div className="history-values">
+                  <span>old: {JSON.stringify(change.oldValues)}</span>
+                  <span>new: {JSON.stringify(change.newValues)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => handleUndo(change.id)}
+                  disabled={undoingId === change.id}
+                >
+                  {undoingId === change.id ? 'Undoing…' : 'Undo'}
+                </button>
+              </li>
             ))}
-          </select>
-        </div>
+          </ul>
+        )}
+      </section>
+
+      <section className="card job-detail-section">
+        <div className="card-title">Application stage</div>
         <div className="btn-actions">
           <button
             type="button"
