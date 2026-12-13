@@ -3,28 +3,37 @@
 // Run: cd tools/job-collector && bun run scripts/verify-profile-editor.mjs
 // Runs automated checks with temp fixtures; records manual UI steps separately.
 import { spawn } from 'child_process';
+import { existsSync } from 'fs';
 import { readFile, readdir } from 'fs/promises';
 import { join, resolve } from 'path';
 
 const ROOT = resolve(import.meta.dir, '..');
 const DRY_RUN = process.argv.includes('--dry-run');
-// The master profile is private data; the parse/cache check reads it from there.
-const DATA_DIR = process.env.JOBHUNTER_DATA_DIR ?? resolve(ROOT, '../../../jobHunter-data');
+// The master profile is private data. Prefer an explicit JOBHUNTER_DATA_DIR,
+// then the clone layout, then the worktree layout (one level deeper).
+const DATA_DIR_CANDIDATES = [
+  process.env.JOBHUNTER_DATA_DIR,
+  resolve(ROOT, '../../../jobHunter-data'),
+  resolve(ROOT, '../../../../../jobHunter-data'),
+].filter(Boolean);
+const DATA_DIR =
+  DATA_DIR_CANDIDATES.find((candidate) => existsSync(candidate)) ??
+  DATA_DIR_CANDIDATES[0];
 
 const AUTOMATED = [
   { name: 'profile parse/cache', cmd: ['bun', 'run', 'pipeline/profile.self-check.js'], env: { JOBHUNTER_DATA_DIR: DATA_DIR } },
   { name: 'profile API helpers', cmd: ['bun', 'run', 'pipeline/profileApi.self-check.js'] },
   { name: 'profile AI preview/apply', cmd: ['bun', 'run', 'pipeline/profileAiUpdate.self-check.js'] },
   { name: 'profile diff helper', cmd: ['bun', 'run', 'frontend/src/profileDiff.self-check.js'] },
-  { name: 'settings profile_update task', cmd: ['bun', 'run', 'server/routes/settings.profile-task.self-check.js'] },
+  { name: 'settings profile_update task', cmd: ['bun', 'run', 'server/routes/settings.profile-task.self-check.js'], env: { JOBHUNTER_DATA_DIR: DATA_DIR } },
   { name: 'profile API routes smoke', cmd: ['bun', 'run', 'server/routes/profile.self-check.js'] },
 ];
 
 const MANUAL = [
   'Open http://localhost:5173/profile (or built app /profile) after `bun run dev`.',
-  'Confirm editor + preview render; edit and Save persists after reload.',
-  'Run AI preview with a real provider configured; review diff; Apply updates editor.',
-  'Confirm unsaved-changes banner and leave-page confirm when navigating away.',
+  'Confirm the profile renders read-only: no Save, no Revert, no AI apply controls.',
+  'Confirm Download master profile still works.',
+  'Attempt a profile write from the old API paths (PUT /api/profile, POST /api/profile/ai-apply) and confirm 403 PROFILE_READ_ONLY.',
 ];
 
 const results = [];

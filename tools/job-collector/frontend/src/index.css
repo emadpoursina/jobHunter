@@ -1274,6 +1274,18 @@ select:focus {
   resize: vertical;
 }
 
+/* Phase 3: profile is read-only, so show the same monospace view without edits. */
+.profile-editor-readonly {
+  flex: 1;
+  min-height: 360px;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .profile-preview-wrap {
   flex: 1;
   overflow: auto;

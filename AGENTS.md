@@ -13,6 +13,24 @@ A structured workflow for finding, qualifying, and applying to **backend / full-
 
 ---
 
+## Applications, status and profile — agent pointer
+
+- **Applications, status and history** live in the tracker: job-collector
+  (`tools/job-collector`, SQLite under `JOBHUNTER_DATA_DIR`, outside this repo).
+  Agents use the four tracker tools — `list_applications`, `get_application`,
+  `add_application`, `update_application` — instead of writing status into
+  markdown files.
+- **Application workflow:** the private data folder has its own `AGENTS.md` with
+  the application workflow. Read it before writing any application, CV, or
+  follow-up message.
+- **Profile ownership:** the master profile (`PROFILE_PATH` under the private
+  data home) is owned by Hermes and is read-only from this tracker. Keep career
+  facts Hermes does not hold in Claude memory; do not patch that file here.
+- **Tracker down:** report it. Do not keep a parallel status list in General,
+  Job Hunter markdown, or Claude memory.
+
+---
+
 ## Folder Map — Foundation (`phase1/`) / Operate (`phase2/`) / Improve (`phase3/`) / Access (`networking/`) / Scoreboard (`metrics/`)
 
 One primary mode per session (default Operate); folders keep historical names. Foundation baseline first, then Operate and Improve overlap.

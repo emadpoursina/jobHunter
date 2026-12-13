@@ -1,6 +1,6 @@
-// Self-check for profile API routes (HTTP smoke, mocked LLM)
+// Self-check for profile API routes (HTTP smoke, mocked LLM).
 // Run: cd tools/job-collector && bun run server/routes/profile.self-check.js
-// Uses temp REPO_ROOT + temp JOBHUNTER_DATA_DIR + PROFILE_AI_MOCK=1 — no live LLM or real profile data.
+// Phase 3: the Hermes-owned profile is read-only from this tracker.
 import { spawn } from 'child_process';
 import { mkdir, mkdtemp, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -97,7 +97,7 @@ async function main() {
     const up = await waitForHealth();
     if (!up) {
       console.error('  FAIL  server did not become healthy within timeout');
-      process.exit(1);
+      return 1;
     }
     console.log(`  ok  server healthy on port ${PORT}`);
 
@@ -107,38 +107,28 @@ async function main() {
     assert(typeof loaded.data?.revision === 'string', 'GET returns revision');
     const baseRevision = loaded.data.revision;
 
+    // --- Writes are refused ------------------------------------------------
     const edited = VALID_PROFILE.replace('Backend engineer.', 'Backend engineer (edited).');
     const saved = await fetchJson(`http://localhost:${PORT}/api/profile`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ markdown: edited, baseRevision }),
     });
-    assert(saved.status === 200, `PUT profile returns 200 (got ${saved.status})`);
-    assert(saved.data?.markdown === edited, 'PUT returns saved markdown');
+    assert(saved.status === 403, `PUT profile returns 403 (got ${saved.status})`);
+    assert(saved.data?.code === 'PROFILE_READ_ONLY', 'PUT returns PROFILE_READ_ONLY');
+    const afterPut = await readFile(profileFile, 'utf8');
+    assert(afterPut === VALID_PROFILE, 'PUT does not mutate the profile file');
 
-    const onDisk = await readFile(profileFile, 'utf8');
-    assert(onDisk === edited, 'PUT persists to disk');
-
-    const badSave = await fetchJson(`http://localhost:${PORT}/api/profile`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ markdown: '# incomplete', baseRevision: saved.data.revision }),
-    });
-    assert(badSave.status === 422, `invalid PUT returns 422 (got ${badSave.status})`);
-    assert(badSave.data?.code === 'PROFILE_INCOMPLETE', 'invalid PUT code PROFILE_INCOMPLETE');
-    const stillEdited = await readFile(profileFile, 'utf8');
-    assert(stillEdited === edited, 'invalid PUT does not mutate file');
-
+    // AI preview is allowed and must not write the file.
     const preview = await fetchJson(`http://localhost:${PORT}/api/profile/ai-preview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: 'Mention mocked update', baseRevision: saved.data.revision }),
+      body: JSON.stringify({ prompt: 'Mention mocked update', baseRevision }),
     });
     assert(preview.status === 200, `AI preview returns 200 (got ${preview.status})`);
     assert(typeof preview.data?.proposal === 'string', 'AI preview returns proposal');
-    assert(preview.data.proposal !== edited, 'AI preview returns a different proposal');
     const afterPreview = await readFile(profileFile, 'utf8');
-    assert(afterPreview === edited, 'AI preview does not write profile file');
+    assert(afterPreview === VALID_PROFILE, 'AI preview does not write the profile file');
 
     const applied = await fetchJson(`http://localhost:${PORT}/api/profile/ai-apply`, {
       method: 'POST',
@@ -148,10 +138,14 @@ async function main() {
         baseRevision: preview.data.baseRevision,
       }),
     });
-    assert(applied.status === 200, `AI apply returns 200 (got ${applied.status})`);
-    assert(applied.data?.markdown === preview.data.proposal, 'AI apply returns applied markdown');
+    assert(applied.status === 403, `AI apply returns 403 (got ${applied.status})`);
+    assert(applied.data?.code === 'PROFILE_READ_ONLY', 'AI apply returns PROFILE_READ_ONLY');
     const afterApply = await readFile(profileFile, 'utf8');
-    assert(afterApply === preview.data.proposal, 'AI apply persists proposal');
+    assert(afterApply === VALID_PROFILE, 'AI apply does not mutate the profile file');
+
+    const reloaded = await fetchJson(`http://localhost:${PORT}/api/profile`);
+    assert(reloaded.status === 200, 'GET still works after refused writes');
+    assert(reloaded.data?.revision === baseRevision, 'profile revision is unchanged byte-for-byte');
   } finally {
     server.kill('SIGTERM');
     await sleep(500);
@@ -159,14 +153,15 @@ async function main() {
 
   if (failures === 0) {
     console.log('OK');
-    process.exit(0);
-  } else {
-    console.error(`${failures} check(s) failed`);
-    process.exit(1);
+    return 0;
   }
+  console.error(`${failures} check(s) failed`);
+  return 1;
 }
 
-main().catch((err) => {
-  console.error('self-check crashed:', err);
-  process.exit(1);
-});
+main()
+  .then((code) => process.exit(code))
+  .catch((err) => {
+    console.error('self-check crashed:', err);
+    process.exit(1);
+  });

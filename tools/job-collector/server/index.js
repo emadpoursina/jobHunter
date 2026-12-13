@@ -6,6 +6,8 @@ import express from 'express';
 import { closeBrowser } from '../collectors/linkedin.js';
 import { close as closeDb, failOrphanedRuns, initDatabase } from './db.js';
 import { resolveDataDir } from './data-dir.js';
+import { redactSecretText } from './agent-tokens.js';
+import { agentAccess } from './agent-access.js';
 import { localAccess } from './local-access.js';
 import { startBackupScheduler } from './backup.js';
 import { catchUpExport } from './export.js';
@@ -17,6 +19,7 @@ import jobsRouter from './routes/jobs.js';
 import applyRouter from './routes/apply.js';
 import profileRouter from './routes/profile.js';
 import importRouter from './routes/import.js';
+import agentRouter from './routes/agent.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '../frontend/dist');
@@ -30,6 +33,11 @@ try {
   console.error(`[FATAL] [server] ${err.message}`);
   process.exit(1);
 }
+
+// Tokens live only in the private data home and are created explicitly with
+// `bun server/launchd/bootstrap-tokens.js` (or by the install helper). Boot
+// stays read-only for the data dir so it never creates folders the importer
+// also manages; a missing token file simply keeps the agent endpoint at 401.
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3061;
@@ -49,8 +57,18 @@ try {
 
 app.use(express.json());
 
-// Loopback-only access gate covers /api/health, every API route, and the SPA.
-app.use(localAccess);
+// Agent tools: separate Host/Origin gate (adds host.docker.internal) and token
+// auth. Mounted before the UI gate so /api/agent never uses UI host rules.
+app.use('/api/agent', agentAccess, agentRouter);
+
+// Loopback-only access gate covers /api/health, every UI API route, and the SPA.
+// /api/agent is handled above and must stay out of the UI host policy.
+app.use((req, res, next) => {
+  if (req.path === '/api/agent' || req.path.startsWith('/api/agent/')) {
+    return next();
+  }
+  return localAccess(req, res, next);
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
@@ -70,16 +88,24 @@ app.use('/api', (_req, res) => {
 
 if (existsSync(DIST_INDEX)) {
   app.use(express.static(DIST_DIR));
+  // Deep links (/jobs, /profile, /jobs/1) must return the SPA shell, not JSON.
+  // Express 5 ships send@1.x, which treats an absolute filename without a
+  // `root` as relative to cwd and throws NotFoundError, so pass the root and a
+  // relative name explicitly.
   app.get(/^(?!\/api).*/, (_req, res) => {
-    res.sendFile(DIST_INDEX);
+    res.sendFile('index.html', { root: DIST_DIR });
   });
 }
 
-// Global error handler — all routes return { error, code }
+// Global error handler — all routes return { error, code }. Never log bearer
+// tokens, token files, or token values.
 app.use((err, _req, res, _next) => {
   const status = statusForError(err);
   const code = err.code ?? 'INTERNAL_ERROR';
-  console.error(`[ERROR] [server] ${err.message}`, err.stack);
+  console.error(
+    `[ERROR] [server] ${redactSecretText(err.message)}`,
+    redactSecretText(err.stack ?? ''),
+  );
   res.status(status).json({ error: err.message, code });
 });
 

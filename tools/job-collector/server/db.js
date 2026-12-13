@@ -53,6 +53,20 @@ const JOB_SUMMARY_COLUMNS = [
 
 const DEFAULT_LLM_TASK = { provider: '', model: '', provider_order: '' };
 
+const AGENT_LIST_COLUMNS = [
+  'id',
+  'company',
+  'title',
+  'application_stage',
+  'fit',
+  'channel',
+  'follow_up_date',
+  'sent_date',
+  'deadline',
+  'contact',
+  'repost_of_job_id',
+];
+
 export const DEFAULT_LLM_TASKS = {
   parse: { ...DEFAULT_LLM_TASK },
   cv: { ...DEFAULT_LLM_TASK },
@@ -235,6 +249,12 @@ function migrateOn(database) {
 
     CREATE INDEX IF NOT EXISTS idx_application_changes_job
     ON application_changes(job_id, id);
+
+    -- Agent list filters (limit up to 500) stay sub-second on this Mac.
+    CREATE INDEX IF NOT EXISTS idx_jobs_application_stage ON jobs(application_stage);
+    CREATE INDEX IF NOT EXISTS idx_jobs_fit ON jobs(fit);
+    CREATE INDEX IF NOT EXISTS idx_jobs_channel ON jobs(channel);
+    CREATE INDEX IF NOT EXISTS idx_jobs_follow_up_date ON jobs(follow_up_date);
   `);
 
   migrateApplicationStagesOn(database);
@@ -348,6 +368,82 @@ export function getJobs(filters = {}) {
     job.due = Boolean(job.followUpDate) && job.followUpDate <= today && !closedLike;
     return job;
   });
+}
+
+// Return one job with all fields, or null when missing
+
+function escapeLike(value) {
+  return String(value).replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/**
+ * Agent list shape (contracts/agent-http.md): optional filters, a hard row
+ * cap, and an untruncated total count for the same WHERE clause. Limit
+ * validation lives in the route; the default here is 50.
+ */
+export function listApplicationsForAgent(filters = {}) {
+  const conditions = [];
+  const params = [];
+
+  if (filters.application_stage) {
+    conditions.push('application_stage = ?');
+    params.push(filters.application_stage);
+  }
+  if (filters.fit) {
+    conditions.push('fit = ?');
+    params.push(filters.fit);
+  }
+  if (filters.channel) {
+    conditions.push('channel = ?');
+    params.push(filters.channel);
+  }
+  if (filters.due_by) {
+    conditions.push("follow_up_date IS NOT NULL AND follow_up_date != '' AND follow_up_date <= ?");
+    params.push(filters.due_by);
+  }
+  if (filters.q) {
+    const like = `%${escapeLike(filters.q)}%`;
+    conditions.push(
+      "(company LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' OR contact LIKE ? ESCAPE '\\')",
+    );
+    params.push(like, like, like);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const limit = filters.limit ?? 50;
+
+  const total = getDb()
+    .prepare(`SELECT COUNT(*) AS n FROM jobs ${where}`)
+    .get(...params).n;
+
+  const rows = getDb()
+    .prepare(
+      `SELECT ${AGENT_LIST_COLUMNS.join(', ')} FROM jobs ${where}
+       ORDER BY created_at DESC, id DESC LIMIT ?`,
+    )
+    .all(...params, limit);
+
+  const today = localToday();
+  const applications = rows.map((row) => {
+    // Contract shape is snake_case for the short list rows.
+    const application = { ...row };
+    const stage = row.application_stage;
+    const closedLike = stage === 'closed' || stage === 'rejected' || stage === 'withdrawn';
+    application.due =
+      Boolean(row.follow_up_date) && row.follow_up_date <= today && !closedLike;
+    return application;
+  });
+
+  return { applications, total };
+}
+
+// Minimal rows used by likely-repost matching (no raw text, no salary/notes).
+export function getRepostCandidates() {
+  return getDb()
+    .prepare(
+      `SELECT id, company, title, source_url, apply_url, contact FROM jobs ORDER BY id ASC`,
+    )
+    .all();
 }
 
 // Return one job with all fields, or null when missing
