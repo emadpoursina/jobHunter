@@ -1,10 +1,14 @@
-.PHONY: hermes-up hermes-chat hermes-down hermes-logs \
+.PHONY: up down hermes-up hermes-chat hermes-down hermes-logs \
         jc-install jc-build jc-start jc-dev jc-stop \
         tracker-install tracker-start tracker-stop tracker-status tracker-logs
 
 # ---------------------------------------------------------------------------
 # Hermes agent (Docker)
 # ---------------------------------------------------------------------------
+up: hermes-up
+
+down: hermes-down
+
 hermes-up:
 	docker compose up -d
 

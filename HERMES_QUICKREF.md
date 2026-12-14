@@ -17,7 +17,7 @@ docker run -it --rm -v ~/.hermes/jobhunter:/opt/data nousresearch/hermes-agent s
 
 ```bash
 cd ~/code/jobHunter
-docker compose up -d
+make up          # docker compose up -d
 ```
 
 ### Open a Hermes CLI Session
@@ -30,7 +30,7 @@ docker compose exec -it -w /workspace/jobHunter hermes-jobhunter /opt/hermes/.ve
 
 ```bash
 cd ~/code/jobHunter
-docker compose down
+make down        # docker compose down
 ```
 
 ### View Logs
