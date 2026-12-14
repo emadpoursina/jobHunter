@@ -1,7 +1,7 @@
 // Copy General application folders into the private data home. Only confirm calls this.
 import { cpSync, existsSync, mkdirSync } from 'fs';
 import path from 'path';
-import { resolveDataDir } from '../data-dir.js';
+import { resolveDataDir, resolveUnderDataDir } from '../data-dir.js';
 
 function assertSafeName(name) {
   const value = String(name ?? '');
@@ -51,6 +51,18 @@ export function copyApplicationFolder(sourceApplicationsDir, targetName, env = p
 // Create an empty target folder for no-folder applications (39/40).
 export function createApplicationFolder(targetName, env = process.env) {
   const target = applicationFolderPath(targetName, env);
+  if (existsSync(target)) return { created: false, target };
+  mkdirSync(target, { recursive: true });
+  return { created: true, target };
+}
+
+/**
+ * Create the folder for a newly added application. `relativeFolder` is the
+ * row's `folder` value (for example `applications/18-acme-backend`), resolved
+ * under JOBHUNTER_DATA_DIR with escape checks.
+ */
+export function ensureApplicationFolder(relativeFolder, env = process.env) {
+  const target = resolveUnderDataDir(relativeFolder, env);
   if (existsSync(target)) return { created: false, target };
   mkdirSync(target, { recursive: true });
   return { created: true, target };

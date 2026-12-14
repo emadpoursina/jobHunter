@@ -22,6 +22,9 @@ const CHANNEL_OPTIONS = [
 const SOURCE_OPTIONS = [
   { value: '', label: 'All sources' },
   { value: 'manual', label: 'Manual' },
+  // Rows the agent tools add (add_application stamps source "agent"), so the
+  // source filter can show them instead of dropping them from every option.
+  { value: 'agent', label: 'Agent' },
   { value: 'linkedin', label: 'LinkedIn' },
   { value: 'indeed', label: 'Indeed' },
   { value: 'germantechjobs', label: 'GermanTechJobs' },

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template only. install.sh substitutes the __PLACEHOLDER__ values at install
+  time; never commit a filled copy. No token values belong in this file.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.jobhunter.tracker</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__BUN_PATH__</string>
+    <string>__PACKAGE_DIR__/server/index.js</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__PACKAGE_DIR__</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>JOBHUNTER_DATA_DIR</key>
+    <string>__DATA_DIR__</string>
+    <key>PORT</key>
+    <string>3061</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__LOG_DIR__/tracker.out.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>__LOG_DIR__/tracker.err.log</string>
+</dict>
+</plist>
